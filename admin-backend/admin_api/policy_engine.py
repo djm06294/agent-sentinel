@@ -1,6 +1,6 @@
 """정책 판단 (11_관리자백엔드.md 4절 가안).
 
-1. 사용자·에이전트·대상 서버가 없거나 비활성이면 DENY
+1. 사용자·에이전트·대상 서버가 없거나 비활성이면 DENY, 사용자에게 연결되지 않은 에이전트면 DENY
 2. 해당 주체(사용자 또는 에이전트)의 활성 정책 중 대상 서버·데이터베이스가 맞는 것만 본다
 3. 하나라도 DENY면 DENY (DENY 우선), ALLOW만 있으면 ALLOW
 4. 맞는 정책이 없으면 기본 DENY
@@ -41,6 +41,8 @@ def check(db: Session, req: PolicyCheckRequest) -> PolicyCheckResponse:
         return deny('UNKNOWN_AGENT')
     if not agent.is_active:
         return deny('AGENT_INACTIVE')
+    if agent.id not in user.agent_ids:
+        return deny('AGENT_NOT_ASSIGNED')
 
     if req.server_id is not None:
         servers = [s for s in [db.get(TargetServer, req.server_id)] if s is not None]

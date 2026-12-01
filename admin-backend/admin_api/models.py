@@ -6,7 +6,7 @@ admin_account(관리자 로그인, T-03)는 인증 작업 때 추가한다.
 import uuid
 from datetime import datetime
 
-from sqlalchemy import (Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, Uuid,
+from sqlalchemy import (JSON, Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, Uuid,
                         func, true)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -26,25 +26,28 @@ class AgentUser(Timestamps, Base):
     __tablename__ = 'agent_user'
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
+    email: Mapped[str | None] = mapped_column(String(254))
     department: Mapped[str | None] = mapped_column(String(100))
-    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
-
-
-class Agent(Timestamps, Base):
-    """에이전트 프로그램. id가 행동 로그의 agent_id와 같은 값이다."""
-    __tablename__ = 'agent'
-    __table_args__ = (CheckConstraint("type IN ('claude_code')", name='ck_agent_type'),)
-    id: Mapped[str] = mapped_column(String(128), primary_key=True)
-    name: Mapped[str] = mapped_column(String(100), nullable=False)
-    type: Mapped[str] = mapped_column(String(32), nullable=False, default='claude_code')
-    owner_user_id: Mapped[str] = mapped_column(ForeignKey('agent_user.id'), nullable=False, index=True)
-    # TODO(B-03 토큰 발급): opaque token의 해시만 저장. 발급 API는 인증 작업 때 추가.
+    # 이 사용자가 쓸 수 있는 에이전트 종류(agent.id) 목록. 목록에 없는 에이전트로 오면 정책과 상관없이 차단.
+    agent_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    # TODO(T-03 토큰 발급): opaque token의 해시만 저장. 발급·폐기 API는 인증 작업 때 추가.
     token_hash: Mapped[str | None] = mapped_column(String(128))
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
 
     @property
     def has_token(self) -> bool:
         return self.token_hash is not None
+
+
+class Agent(Timestamps, Base):
+    """에이전트 종류 (Claude Code, Cursor 등). id가 행동 로그의 agent_id와 같은 값이다.
+
+    비활성이면 그 종류로 온 요청을 모두 차단한다 (Gateway를 거치는 요청만 해당).
+    """
+    __tablename__ = 'agent'
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
 
 
 class TargetServer(Timestamps, Base):

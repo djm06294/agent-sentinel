@@ -29,9 +29,9 @@ def client():
 
 @pytest.fixture
 def seeded(client):
-    """사용자 1명, 에이전트 1개, 대상 서버 1대."""
-    assert client.post('/api/agent-users', json={'id': 'user-a', 'name': '김주영'}).status_code == 201
-    assert client.post('/api/agents', json={'id': 'agent-a', 'name': 'Claude Code', 'owner_user_id': 'user-a'}
+    """에이전트 종류 1개, 그 에이전트를 쓰는 사용자 1명, 대상 서버 1대."""
+    assert client.post('/api/agents', json={'id': 'claude_code', 'name': 'Claude Code'}).status_code == 201
+    assert client.post('/api/agent-users', json={'id': 'user-a', 'name': '김주영', 'agent_ids': ['claude_code']}
                        ).status_code == 201
     assert client.post('/api/servers', json={'id': 'biz-pg', 'name': '업무 DB', 'host': 'localhost',
                                              'port': 5433, 'database': 'mydb'}).status_code == 201

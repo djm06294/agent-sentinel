@@ -31,16 +31,32 @@ def test_patch_rejects_null_for_required_field(client):
     assert client.patch('/api/agent-users/user-a', json={'department': None}).json()['department'] is None
 
 
-def test_agent_requires_existing_owner(client):
-    r = client.post('/api/agents', json={'id': 'agent-a', 'name': 'cc', 'owner_user_id': 'ghost'})
+def test_user_email_and_token_flag(client):
+    assert client.post('/api/agent-users', json={'id': 'u1', 'name': 'a', 'email': 'not-an-email'}
+                       ).status_code == 422
+    r = client.post('/api/agent-users', json={'id': 'u1', 'name': 'a', 'email': ' a@example.com '})
+    assert r.json()['email'] == 'a@example.com' and r.json()['has_token'] is False
+    assert client.patch('/api/agent-users/u1', json={'email': None}).json()['email'] is None
+
+
+def test_agent_kind_is_fixed_list(client):
+    assert client.post('/api/agents', json={'id': 'my-agent', 'name': 'x'}).status_code == 422
+    r = client.post('/api/agents', json={'id': 'cursor', 'name': 'Cursor'})
+    assert r.status_code == 201 and r.json() == {**r.json(), 'id': 'cursor', 'is_active': True}
+    assert client.post('/api/agents', json={'id': 'cursor', 'name': 'Cursor'}).status_code == 409
+    assert client.patch('/api/agents/cursor', json={'is_active': False}).json()['is_active'] is False
+
+
+def test_user_agent_link_requires_existing_agent(client):
+    r = client.post('/api/agent-users', json={'id': 'u1', 'name': 'a', 'agent_ids': ['cursor']})
     assert r.status_code == 422 and r.json()['error']['code'] == 'invalid_reference'
 
-    client.post('/api/agent-users', json={'id': 'user-a', 'name': 'a'})
-    r = client.post('/api/agents', json={'id': 'agent-a', 'name': 'cc', 'owner_user_id': 'user-a'})
-    assert r.status_code == 201
-    assert r.json()['type'] == 'claude_code' and r.json()['has_token'] is False
-    assert client.patch('/api/agents/agent-a', json={'owner_user_id': 'ghost'}).status_code == 422
-    assert [a['id'] for a in client.get('/api/agents', params={'owner_user_id': 'user-a'}).json()] == ['agent-a']
+    client.post('/api/agents', json={'id': 'cursor', 'name': 'Cursor'})
+    r = client.post('/api/agent-users', json={'id': 'u1', 'name': 'a', 'agent_ids': ['cursor']})
+    assert r.status_code == 201 and r.json()['agent_ids'] == ['cursor']
+    assert client.patch('/api/agent-users/u1', json={'agent_ids': ['codex']}).status_code == 422
+    assert client.patch('/api/agent-users/u1', json={'agent_ids': None}).status_code == 422
+    assert client.patch('/api/agent-users/u1', json={'agent_ids': []}).json()['agent_ids'] == []
 
 
 def test_server_crud_and_port_validation(client):

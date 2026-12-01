@@ -29,6 +29,7 @@ def list_users(db: Session = DB):
 
 @router.post('/agent-users', response_model=AgentUserRead, status_code=201, tags=['agent-users'])
 def create_user(body: AgentUserCreate, db: Session = DB):
+    crud.require_all(db, Agent, body.agent_ids, 'agent_ids')
     return crud.create(db, AgentUser(**body.model_dump()))
 
 
@@ -39,21 +40,21 @@ def get_user(user_id: str, db: Session = DB):
 
 @router.patch('/agent-users/{user_id}', response_model=AgentUserRead, tags=['agent-users'])
 def update_user(user_id: str, body: AgentUserUpdate, db: Session = DB):
-    return crud.update(db, crud.get_or_404(db, AgentUser, user_id), body.changes())
+    user = crud.get_or_404(db, AgentUser, user_id)
+    changes = body.changes()
+    if 'agent_ids' in changes:
+        crud.require_all(db, Agent, changes['agent_ids'], 'agent_ids')
+    return crud.update(db, user, changes)
 
 
-# ── 에이전트 (B-03) ───────────────────────────────────────
+# ── 에이전트 종류 (B-03) ──────────────────────────────────
 @router.get('/agents', response_model=list[AgentRead], tags=['agents'])
-def list_agents(owner_user_id: str | None = None, db: Session = DB):
-    query = select(Agent).order_by(Agent.id)
-    if owner_user_id is not None:
-        query = query.where(Agent.owner_user_id == owner_user_id)
-    return db.scalars(query).all()
+def list_agents(db: Session = DB):
+    return db.scalars(select(Agent).order_by(Agent.id)).all()
 
 
 @router.post('/agents', response_model=AgentRead, status_code=201, tags=['agents'])
 def create_agent(body: AgentCreate, db: Session = DB):
-    crud.require(db, AgentUser, body.owner_user_id, 'owner_user_id')
     return crud.create(db, Agent(**body.model_dump()))
 
 
@@ -64,11 +65,7 @@ def get_agent(agent_id: str, db: Session = DB):
 
 @router.patch('/agents/{agent_id}', response_model=AgentRead, tags=['agents'])
 def update_agent(agent_id: str, body: AgentUpdate, db: Session = DB):
-    agent = crud.get_or_404(db, Agent, agent_id)
-    changes = body.changes()
-    if 'owner_user_id' in changes:
-        crud.require(db, AgentUser, changes['owner_user_id'], 'owner_user_id')
-    return crud.update(db, agent, changes)
+    return crud.update(db, crud.get_or_404(db, Agent, agent_id), body.changes())
 
 
 # ── 대상 서버 (B-04) ──────────────────────────────────────

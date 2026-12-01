@@ -22,6 +22,12 @@ def require(db: Session, model: type[Base], key: object, field: str) -> None:
         raise ApiError(422, 'invalid_reference', f'{field} refers to a missing {model.__tablename__}: {key}')
 
 
+def require_all(db: Session, model: type[Base], keys: list, field: str) -> None:
+    """목록의 값이 모두 있는지 확인 (없는 값이 하나라도 있으면 422)."""
+    for key in keys:
+        require(db, model, key, field)
+
+
 def require_subject(db: Session, subject_type: str, subject_id: str) -> None:
     require(db, AgentUser if subject_type == 'USER' else Agent, subject_id, 'subject_id')
 

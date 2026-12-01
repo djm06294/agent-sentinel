@@ -13,11 +13,14 @@ Host = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
                                        pattern=r'^[A-Za-z0-9.:\-\[\]]+$')]
 Port = Annotated[int, Field(ge=1, le=65535)]
 Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
+Email = Annotated[str, StringConstraints(strip_whitespace=True, max_length=254,
+                                        pattern=r'^[^@\s]+@[^@\s]+\.[^@\s]+$')]
 
 SubjectType = Literal['USER', 'AGENT']
 Effect = Literal['ALLOW', 'DENY']
 ScopeType = Literal['DATABASE']  # TODO(Q1 권한 단위): SCHEMA/TABLE은 확정 후 추가
-AgentType = Literal['claude_code']
+# 에이전트 종류. Gateway가 MCP clientInfo로 알아낸 값과 같아야 한다 (mcp-gateway/src/agent-kind.ts).
+AgentKind = Literal['claude_code', 'cursor', 'codex']
 
 
 class Input(BaseModel):
@@ -49,47 +52,48 @@ class Output(BaseModel):
 class AgentUserCreate(Input):
     id: Identifier
     name: Name
+    email: Email | None = None
     department: Name | None = None
+    agent_ids: list[Identifier] = []
     is_active: bool = True
 
 
 class AgentUserUpdate(Patch):
-    non_nullable = frozenset({'name', 'is_active'})
+    non_nullable = frozenset({'name', 'agent_ids', 'is_active'})
     name: Name | None = None
+    email: Email | None = None
     department: Name | None = None
+    agent_ids: list[Identifier] | None = None
     is_active: bool | None = None
 
 
 class AgentUserRead(Output):
     id: str
     name: str
+    email: str | None
     department: str | None
+    agent_ids: list[str]
     is_active: bool
+    has_token: bool
 
 
-# ── 에이전트 (B-03) ───────────────────────────────────────
+# ── 에이전트 종류 (B-03) ──────────────────────────────────
 class AgentCreate(Input):
-    id: Identifier
+    id: AgentKind
     name: Name
-    type: AgentType = 'claude_code'
-    owner_user_id: Identifier
     is_active: bool = True
 
 
 class AgentUpdate(Patch):
-    non_nullable = frozenset({'name', 'owner_user_id', 'is_active'})
+    non_nullable = frozenset({'name', 'is_active'})
     name: Name | None = None
-    owner_user_id: Identifier | None = None
     is_active: bool | None = None
 
 
 class AgentRead(Output):
     id: str
     name: str
-    type: str
-    owner_user_id: str
     is_active: bool
-    has_token: bool
 
 
 # ── 대상 서버 (B-04) ──────────────────────────────────────
@@ -180,7 +184,7 @@ class PolicyCheckRequest(BaseModel):
 
 
 DenyReason = Literal['NO_MATCHING_POLICY', 'POLICY_DENY', 'UNKNOWN_USER', 'USER_INACTIVE',
-                     'UNKNOWN_AGENT', 'AGENT_INACTIVE', 'UNKNOWN_SERVER', 'SERVER_INACTIVE']
+                     'UNKNOWN_AGENT', 'AGENT_INACTIVE', 'AGENT_NOT_ASSIGNED', 'UNKNOWN_SERVER', 'SERVER_INACTIVE']
 
 
 class PolicyCheckResponse(BaseModel):
