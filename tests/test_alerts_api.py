@@ -1,4 +1,4 @@
-"""알림 API (docs/ANOMALY_DETECTION.md 7절, 11절 14). 입력 검증은 DB 없이, 동작은 실제 PostgreSQL로 확인한다."""
+"""알림 API (docs/ANOMALY_DETECTION.md 7절). 입력 검증은 DB 없이, 동작은 실제 PostgreSQL로 확인한다."""
 from datetime import datetime, timedelta
 from unittest.mock import MagicMock
 from uuid import UUID, uuid4

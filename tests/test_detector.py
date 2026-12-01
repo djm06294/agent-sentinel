@@ -1,4 +1,4 @@
-"""이상탐지기 통합 테스트 (docs/ANOMALY_DETECTION.md 11절 1–13). 실제 PostgreSQL에서 돈다."""
+"""이상탐지기 통합 테스트 (docs/ANOMALY_DETECTION.md 3–5절). 실제 PostgreSQL에서 돈다."""
 import statistics
 from datetime import timedelta
 

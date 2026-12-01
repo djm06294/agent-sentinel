@@ -31,7 +31,7 @@ Agent Sentinel은 에이전트의 DB 접근을 두 계층으로 감시한다.
 | 항목 | 이유 |
 |---|---|
 | 허용·차단 판단, 차단 반복 알림 | 1계층 담당이다. |
-| 대량 조회 탐지(가져간 행 수) | Gateway가 결과 행 수를 보내지 않는다. Log API는 `metadata.result_count`를 이미 받을 수 있으므로, Gateway가 보내기 시작하면 첫 후속 작업으로 추가한다(13절). |
+| 대량 조회 탐지(가져간 행 수) | Gateway가 결과 행 수를 보내지 않는다. Log API는 `metadata.result_count`를 이미 받을 수 있으므로, Gateway가 보내기 시작하면 첫 후속 작업으로 추가한다(11절). |
 | SQL 내용 분석 | 원문을 수집하지 않는 것이 설계 원칙이다. |
 | 머신러닝 모델 | 평균·표준편차 같은 단순 통계로 먼저 운영한다. 판단 근거를 관리자에게 숫자 그대로 보여줄 수 있다. |
 | 자동 차단, 정책 자동 변경 | 오탐 하나로 업무가 멈출 수 있다. 차단이 필요하면 관리자가 1계층에서 한다(8절). |
@@ -297,7 +297,7 @@ Log API(:8000)에 추가한다. 응답은 기존과 같이 `{"data": ...}`, 오�
 | 기간과 시간대 | 주체마다 3일 이상, 활동 10분 구간 30개(합계 약 5시간 사용) 이상. 평소 쓰는 시간대가 드러나도록 여러 날 비슷한 시간에 쓴다. |
 | 사용 기록 | 누가 언제 어떤 작업을 했는지 간단히 적어 둔다. 알림이 정상인지 판정할 근거가 된다. |
 
-기준값 조정: 수집한 로그에 탐지기를 돌려 알림 수를 본다. 정상 사용에서 주체당 하루 알림 1건 이하(가안)가 되도록 배수(3), 최소값(20, 5), 고정값(60, 10)을 조정하고, 결과를 [VERIFICATION](VERIFICATION.md)의 "기준값 조정 기록"에 남긴다.
+기준값 조정: 수집한 로그에 탐지기를 돌려 알림 수를 본다. 정상 사용에서 주체당 하루 알림 1건 이하(가안)가 되도록 배수(3), 최소값(20, 5), 고정값(60, 10)을 조정하고, 결과를 아래 표에 남긴다.
 
 ```powershell
 docker compose exec log-detector python tools/detection_report.py [--since YYYY-MM-DD] [--until YYYY-MM-DD]
@@ -306,6 +306,11 @@ docker compose exec log-detector python tools/detection_report.py [--since YYYY-
 리포트(읽기 전용)는 주체별 10분 구간당 호출·실패 분포(평균, 표준편차, p95, 최대)와 활동 시간대, 지금 설정으로 계산한 기준,
 주체·날짜별 알림 수와 판정 상태를 보여준다. 탐지기는 처음 켤 때 쌓인 로그를 날짜순으로 평가하므로, 로그를 다 모은 뒤 켜도 된다.
 기준값을 바꾼 뒤 다시 평가하려면 그 기간의 알림과 체크포인트를 지워야 하므로, 운영 DB가 아닌 복사본에서 한다.
+
+기준값 조정 기록:
+
+| 날짜 | 기간·주체 수 | 설정 (배수 / 호출 최소·고정 / 실패 최소·고정 / 시간대 최소) | 주체당 하루 최대 알림 | 조정 내용과 이유 |
+|---|---|---|---|---|
 
 ## 10. 설정
 
@@ -324,48 +329,9 @@ docker compose exec log-detector python tools/detection_report.py [--since YYYY-
 
 DB 접속은 `log-api`와 같은 `POSTGRES_*`, `DB_HOST`, `DB_PORT`를 쓴다. 콘솔은 `LOG_API_URL`(기본 `http://127.0.0.1:8000`)을 Vite 프록시 대상으로 쓴다.
 
-## 11. 검증 (완료 기준)
-
-탐지 SQL은 PostgreSQL 함수와 `ON CONFLICT`를 쓰므로 탐지기 테스트는 실제 PostgreSQL 통합 테스트로 돌린다.
-
-| # | 확인할 것 | 기대 결과 |
-|---|---|---|
-| 1 | 기준선 값 | 정해 둔 14일 합성 기록 → 평균·표준편차·활동 구간 수·시간대별 활동한 날 수가 손으로 계산한 값과 같음 |
-| 2 | 기준선 범위 | 당일 로그, 15일 전 로그, `denied` 로그는 기준선에 들어가지 않음 |
-| 3 | 판정 반영 | `open`·`suspicious` 알림 구간은 기준선에서 빠지고, `normal`로 바꾸면 들어감 |
-| 4 | 호출 급증 | 기준−1건이면 없음, 기준이면 1건. 표준편차 0이면 최소값 적용 |
-| 5 | 실패 급증 | 같은 경계. `MCP_RESPONSE_TIMEOUT`·`MCP_SESSION_ENDED`는 세지 않음 |
-| 6 | 평소와 다른 시간대 | 기록 없는 시간대 3건 → 알림. 2건 → 없음. 활동한 날이 있는 시간대 → 없음 |
-| 7 | 기준선 없음 | 활동 2일인 주체 → 고정값 적용, `baseline.type = fixed`, 시간대 검사 안 함 |
-| 8 | 1계층 차단 | `denied` 100건 → 알림 없음 |
-| 9 | 주체 분리 | 다른 `agent_id`의 로그가 기준선·건수에 섞이지 않음 |
-| 10 | 멱등 | `--once` 두 번 연속 → 알림 수와 내용이 같음 |
-| 11 | 늦은 도착 | 처리한 구간의 `timestamp`로 로그를 나중에 저장 → 다음 주기에 그 구간에 반영 |
-| 12 | 갱신 | 판정한 알림의 구간에 로그 추가 → `event_count`·`last_event_at`만 바뀌고 `status` 유지 |
-| 13 | 장애 복구 | 탐지기를 멈춘 동안 저장한 로그 → 다시 켠 뒤 첫 주기에 반영 |
-| 14 | API | 목록 필터·정렬·`meta.total`, 상세 `events` 조건 일치·100건 상한, PATCH 상태와 `reviewed_at`, 잘못된 값 422, 없는 id 404 |
-| 15 | 시연 스크립트 | `tools/simulate_anomalies.py`가 `demo-user`로 지난 14일 정상 기록과 오늘의 이상 행동(호출 폭주, 실패 폭주, 새벽 호출)을 Log API에 보냄 → 항목별 알림 1건씩, 콘솔에서 확인 |
-| 16 | 실사용 로그 | 9절의 정상 사용 로그에서 알림 수를 측정하고 기준값 조정 결과를 기록 |
-| 17 | 전체 흐름 | Gateway(정책 허용) → `execute_sql` 반복 → 30초 안에 콘솔에 알림 |
-
-## 12. 작업 목록
-
-| ID | 작업 | 산출물 | 상태 |
-|---|---|---|---|
-| D-01 | 스키마 | `migrations/versions/0002_anomaly_alerts.py`, `app/db/models.py` | 완료 |
-| D-02 | 기준선·탐지기 | `app/detector/`(설정, 기준선, 탐지 항목, 주기 실행, `__main__`), `compose.yaml`의 `log-detector` | 완료 |
-| D-03 | 알림 API | `app/api/routes/alerts.py`, `app/schemas/alert.py`, `app/services/alert_service.py` | 완료 |
-| D-04 | 테스트·시연 | `tests/`, `tools/simulate_anomalies.py` | 완료 |
-| D-05 | 문서 | `docs/API_SPEC.md`, `docs/DB_SCHEMA.md`, `docs/TEST_GUIDE.md`, `README.md` 갱신 | 완료 |
-| D-06 | 콘솔 화면 | `admin-frontend/vite.config.ts`, `src/lib/alerts.ts`, `src/pages/alerts/`, `AppLayout.tsx` | 완료 |
-| D-07 | 실사용 로그 수집·기준값 조정 | 도구 `tools/detection_report.py`, 기록 `docs/VERIFICATION.md` | 도구 완료, 수집·조정은 팀 |
-
-검증 결과는 [VERIFICATION](VERIFICATION.md)의 "이상탐지(2계층) 검증"에 있다.
-
-## 13. 합의가 필요한 것
+## 11. 합의가 필요한 것
 
 1. **콘솔이 알림을 Log API에서 직접 읽는 방식** (관리자 콘솔·백엔드 담당).
    알림이 로그와 같은 DB에 있으므로 Admin API가 `sentinel_logs`에 따로 접속할 필요가 없다. B-07·B-08도 같은 방식을 쓸지 함께 정한다.
 2. **Gateway의 결과 행 수 전송** (Gateway 담당). DBHub 결과에서 행 수만 세어 `metadata.result_count`로 보내면, 원문 없이도 "평소보다 많이 가져감"을 탐지할 수 있다. DB 접근 후 행동을 보는 2계층에 가장 직접적인 신호라 첫 후속 작업으로 둔다.
 3. **실사용 로그 수집 계획**: 누가, 며칠 동안, 어떤 ID로.
-4. **D-06 콘솔 화면 담당**.

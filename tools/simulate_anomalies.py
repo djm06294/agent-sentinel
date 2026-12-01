@@ -1,4 +1,4 @@
-"""이상탐지 시연용 합성 로그 (docs/ANOMALY_DETECTION.md 11절 15).
+"""이상탐지 시연용 합성 로그 (docs/ANOMALY_DETECTION.md 4절).
 
 Log API로 시연 주체의 평소 기록(지정한 날 직전 7일)과 그날의 이상 행동 3가지를 보낸다.
 탐지기(log-detector)가 돌고 있으면 한 주기 안에 항목별 알림이 1건씩 생긴다.
