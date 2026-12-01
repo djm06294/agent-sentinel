@@ -1,29 +1,35 @@
-"""정책 판단 (11_관리자백엔드.md 4절 가안).
+"""정책 판단.
 
 1. 사용자·에이전트·대상 서버가 없거나 비활성이면 DENY, 사용자에게 연결되지 않은 에이전트면 DENY
-2. 해당 주체(사용자 또는 에이전트)의 활성 정책 중 대상 서버·데이터베이스가 맞는 것만 본다
-3. 하나라도 DENY면 DENY (DENY 우선), ALLOW만 있으면 ALLOW
-4. 맞는 정책이 없으면 기본 DENY
+2. 활성 정책 중 사용자(또는 그 부서)·에이전트·대상 서버가 모두 맞는 것만 본다 ("전체"는 항상 맞음)
+3. 그중 우선순위 숫자가 가장 작은 정책이 결과를 정한다. 같은 숫자에 허용·차단이 섞이면 DENY
+4. 맞는 정책이 없으면 기본 DENY (화이트리스트)
 """
 from collections.abc import Iterable
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from admin_api.models import AccessPolicy, Agent, AgentUser, TargetServer
 from admin_api.schemas import PolicyCheckRequest, PolicyCheckResponse
 
 
-def decide(policies: Iterable[AccessPolicy], database: str) -> PolicyCheckResponse:
-    matching = sorted((p for p in policies
-                       if p.is_active and (p.scope_value is None or p.scope_value == database)),
-                      key=lambda p: (p.priority, str(p.id)))
-    for effect in ('DENY', 'ALLOW'):
-        hit = next((p for p in matching if p.effect == effect), None)
-        if hit is not None:
-            return PolicyCheckResponse(decision=effect, policy_id=hit.id,
-                                       reason='POLICY_DENY' if effect == 'DENY' else None)
-    return PolicyCheckResponse(decision='DENY', reason='NO_MATCHING_POLICY')
+def matches(p: AccessPolicy, user: AgentUser, agent: Agent, server_ids: set[str]) -> bool:
+    user_ok = p.all_users or user.id in p.user_ids or (user.department is not None
+                                                       and user.department in p.departments)
+    agent_ok = p.all_agents or agent.id in p.agent_ids
+    server_ok = p.all_servers or bool(server_ids & set(p.server_ids))
+    return p.is_active and user_ok and agent_ok and server_ok
+
+
+def decide(policies: Iterable[AccessPolicy]) -> PolicyCheckResponse:
+    # 같은 우선순위에서는 DENY가 앞에 오도록 정렬
+    ordered = sorted(policies, key=lambda p: (p.priority, p.effect != 'DENY', str(p.id)))
+    if not ordered:
+        return deny('NO_MATCHING_POLICY')
+    hit = ordered[0]
+    return PolicyCheckResponse(decision=hit.effect, policy_id=hit.id,
+                               reason='POLICY_DENY' if hit.effect == 'DENY' else None)
 
 
 def deny(reason: str) -> PolicyCheckResponse:
@@ -50,13 +56,9 @@ def check(db: Session, req: PolicyCheckRequest) -> PolicyCheckResponse:
         servers = list(db.scalars(select(TargetServer).where(TargetServer.database == req.database)))
     if not servers:
         return deny('UNKNOWN_SERVER')
-    active_ids = [s.id for s in servers if s.is_active]
+    active_ids = {s.id for s in servers if s.is_active}
     if not active_ids:
         return deny('SERVER_INACTIVE')
 
-    policies = db.scalars(select(AccessPolicy).where(
-        AccessPolicy.target_server_id.in_(active_ids),
-        or_((AccessPolicy.subject_type == 'USER') & (AccessPolicy.subject_id == user.id),
-            (AccessPolicy.subject_type == 'AGENT') & (AccessPolicy.subject_id == agent.id)),
-    ))
-    return decide(policies, req.database)
+    policies = db.scalars(select(AccessPolicy).where(AccessPolicy.is_active))
+    return decide(p for p in policies if matches(p, user, agent, active_ids))

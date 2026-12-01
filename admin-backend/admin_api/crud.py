@@ -1,10 +1,12 @@
 """라우터에서 공통으로 쓰는 조회·생성·수정 도우미."""
 from typing import TypeVar
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from admin_api.errors import ApiError, not_found
 from admin_api.models import Agent, AgentUser, Base, TargetServer
+from admin_api.schemas import POLICY_TARGET_FIELDS
 
 M = TypeVar('M', bound=Base)
 
@@ -28,12 +30,33 @@ def require_all(db: Session, model: type[Base], keys: list, field: str) -> None:
         require(db, model, key, field)
 
 
-def require_subject(db: Session, subject_type: str, subject_id: str) -> None:
-    require(db, AgentUser if subject_type == 'USER' else Agent, subject_id, 'subject_id')
+def policy_targets(db: Session, data: dict) -> dict:
+    """정책 대상(사용자·부서, 에이전트, 서버)을 검사하고 정리한 값을 돌려준다.
 
-
-def require_server(db: Session, server_id: str) -> None:
-    require(db, TargetServer, server_id, 'target_server_id')
+    "전체"면 목록을 비우고, 아니면 목록이 하나 이상 있어야 하며 모두 실제로 있어야 한다.
+    """
+    out = {f: data[f] for f in POLICY_TARGET_FIELDS}
+    if out['all_users']:
+        out['user_ids'], out['departments'] = [], []
+    elif not (out['user_ids'] or out['departments']):
+        raise ApiError(422, 'validation_error', 'Select users or departments, or all users')
+    else:
+        require_all(db, AgentUser, out['user_ids'], 'user_ids')
+        known = set(db.scalars(select(AgentUser.department).where(AgentUser.department.is_not(None))))
+        for department in out['departments']:
+            if department not in known:
+                raise ApiError(422, 'invalid_reference', f'departments refers to a missing department: {department}')
+    for flag, field, model in (('all_agents', 'agent_ids', Agent), ('all_servers', 'server_ids', TargetServer)):
+        if out[flag]:
+            out[field] = []
+        elif not out[field]:
+            raise ApiError(422, 'validation_error', f'Select {field} or set {flag}')
+        else:
+            require_all(db, model, out[field], field)
+    # 같은 값을 두 번 골라도 한 번만 저장
+    for field in ('user_ids', 'departments', 'agent_ids', 'server_ids'):
+        out[field] = list(dict.fromkeys(out[field]))
+    return out
 
 
 def create(db: Session, obj: M) -> M:

@@ -12,10 +12,9 @@ from sqlalchemy.orm import Session
 from admin_api import crud, policy_engine
 from admin_api.db import get_db
 from admin_api.models import AccessPolicy, Agent, AgentUser, TargetServer
-from admin_api.schemas import (AgentCreate, AgentRead, AgentUpdate, AgentUserCreate, AgentUserRead,
-                               AgentUserUpdate, PolicyCheckRequest, PolicyCheckResponse, PolicyCreate,
-                               PolicyRead, PolicyUpdate, ServerCreate, ServerRead, ServerUpdate,
-                               SubjectType)
+from admin_api.schemas import (POLICY_TARGET_FIELDS, AgentCreate, AgentRead, AgentUpdate, AgentUserCreate,
+                               AgentUserRead, AgentUserUpdate, PolicyCheckRequest, PolicyCheckResponse,
+                               PolicyCreate, PolicyRead, PolicyUpdate, ServerCreate, ServerRead, ServerUpdate)
 
 router = APIRouter(prefix='/api')
 DB = Depends(get_db)
@@ -45,6 +44,13 @@ def update_user(user_id: str, body: AgentUserUpdate, db: Session = DB):
     if 'agent_ids' in changes:
         crud.require_all(db, Agent, changes['agent_ids'], 'agent_ids')
     return crud.update(db, user, changes)
+
+
+@router.get('/departments', response_model=list[str], tags=['agent-users'])
+def list_departments(db: Session = DB):
+    """정책에서 고를 수 있는 부서 = 사용자에 입력된 부서 값."""
+    return db.scalars(select(AgentUser.department).where(AgentUser.department.is_not(None))
+                      .distinct().order_by(AgentUser.department)).all()
 
 
 # ── 에이전트 종류 (B-03) ──────────────────────────────────
@@ -91,23 +97,15 @@ def update_server(server_id: str, body: ServerUpdate, db: Session = DB):
 
 # ── 접근 정책 (B-05) ──────────────────────────────────────
 @router.get('/policies', response_model=list[PolicyRead], tags=['policies'])
-def list_policies(subject_type: SubjectType | None = None, subject_id: str | None = None,
-                  target_server_id: str | None = None, db: Session = DB):
-    query = select(AccessPolicy).order_by(AccessPolicy.priority, AccessPolicy.created_at)
-    if subject_type is not None:
-        query = query.where(AccessPolicy.subject_type == subject_type)
-    if subject_id is not None:
-        query = query.where(AccessPolicy.subject_id == subject_id)
-    if target_server_id is not None:
-        query = query.where(AccessPolicy.target_server_id == target_server_id)
-    return db.scalars(query).all()
+def list_policies(db: Session = DB):
+    return db.scalars(select(AccessPolicy).order_by(AccessPolicy.priority, AccessPolicy.created_at)).all()
 
 
 @router.post('/policies', response_model=PolicyRead, status_code=201, tags=['policies'])
 def create_policy(body: PolicyCreate, db: Session = DB):
-    crud.require_subject(db, body.subject_type, body.subject_id)
-    crud.require_server(db, body.target_server_id)
-    return crud.create(db, AccessPolicy(**body.model_dump()))
+    data = body.model_dump()
+    data.update(crud.policy_targets(db, data))
+    return crud.create(db, AccessPolicy(**data))
 
 
 @router.get('/policies/{policy_id}', response_model=PolicyRead, tags=['policies'])
@@ -119,11 +117,9 @@ def get_policy(policy_id: uuid.UUID, db: Session = DB):
 def update_policy(policy_id: uuid.UUID, body: PolicyUpdate, db: Session = DB):
     policy = crud.get_or_404(db, AccessPolicy, policy_id)
     changes = body.changes()
-    if {'subject_type', 'subject_id'} & changes.keys():
-        crud.require_subject(db, changes.get('subject_type', policy.subject_type),
-                             changes.get('subject_id', policy.subject_id))
-    if 'target_server_id' in changes:
-        crud.require_server(db, changes['target_server_id'])
+    if set(POLICY_TARGET_FIELDS) & changes.keys():
+        merged = {f: changes.get(f, getattr(policy, f)) for f in POLICY_TARGET_FIELDS}
+        changes.update(crud.policy_targets(db, merged))
     return crud.update(db, policy, changes)
 
 

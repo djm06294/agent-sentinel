@@ -6,8 +6,7 @@ admin_account(관리자 로그인, T-03)는 인증 작업 때 추가한다.
 import uuid
 from datetime import datetime
 
-from sqlalchemy import (JSON, Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, Uuid,
-                        func, true)
+from sqlalchemy import JSON, Boolean, CheckConstraint, DateTime, Integer, String, Text, Uuid, func, true
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -63,27 +62,27 @@ class TargetServer(Timestamps, Base):
 
 
 class AccessPolicy(Timestamps, Base):
-    """주체(사용자 또는 에이전트) × 대상 서버 → 허용/차단."""
+    """(사용자·부서) × 에이전트 × 대상 서버 → 허용/차단.
+
+    all_*가 참이면 그 항목은 "전체", 거짓이면 목록에 든 것만 해당한다.
+    목록은 JSON 배열로 두고 존재 여부는 API에서 검사한다 (사용자·에이전트·서버는 삭제 대신 비활성화).
+    """
     __tablename__ = 'access_policy'
     __table_args__ = (
-        CheckConstraint("subject_type IN ('USER', 'AGENT')", name='ck_policy_subject_type'),
-        # TODO(Q1 권한 단위): SCHEMA/TABLE 단위는 확정 후 추가. 지금은 DATABASE만.
-        CheckConstraint("scope_type IN ('DATABASE')", name='ck_policy_scope_type'),
         CheckConstraint("effect IN ('ALLOW', 'DENY')", name='ck_policy_effect'),
         CheckConstraint('priority BETWEEN 0 AND 10000', name='ck_policy_priority'),
-        Index('ix_policy_subject', 'subject_type', 'subject_id'),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
-    subject_type: Mapped[str] = mapped_column(String(16), nullable=False)
-    # USER면 agent_user.id, AGENT면 agent.id (대상 테이블이 달라 FK 대신 API에서 존재 여부 검사)
-    subject_id: Mapped[str] = mapped_column(String(128), nullable=False)
-    target_server_id: Mapped[str] = mapped_column(ForeignKey('target_server.id'), nullable=False, index=True)
-    scope_type: Mapped[str] = mapped_column(String(16), nullable=False, default='DATABASE')
-    # NULL이면 서버 전체, 값이 있으면 그 데이터베이스에만 적용
-    scope_value: Mapped[str | None] = mapped_column(String(128))
     effect: Mapped[str] = mapped_column(String(8), nullable=False)
-    # 숫자가 작을수록 먼저 본다. 결과(DENY 우선)는 바꾸지 않고, 어느 정책이 적용됐는지 고를 때만 쓴다.
+    # 숫자가 작을수록 먼저 본다. 맞는 정책 중 가장 작은 숫자의 정책이 결과를 정한다.
     priority: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
+    all_users: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    user_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    departments: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    all_agents: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    agent_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    all_servers: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    server_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
     description: Mapped[str | None] = mapped_column(Text)

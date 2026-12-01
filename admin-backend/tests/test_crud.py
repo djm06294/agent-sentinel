@@ -71,29 +71,46 @@ def test_server_crud_and_type_validation(client):
 
 def test_policy_crud(seeded):
     c = seeded
-    body = {'name': '주영 업무DB 허용', 'subject_type': 'USER', 'subject_id': 'user-a',
-            'target_server_id': 'biz-pg', 'effect': 'ALLOW'}
+    body = {'name': '주영 업무DB 허용', 'user_ids': ['user-a'], 'agent_ids': ['claude_code'],
+            'server_ids': ['biz-pg'], 'effect': 'ALLOW'}
     r = c.post('/api/policies', json=body)
     assert r.status_code == 201
     policy = r.json()
-    assert policy['scope_type'] == 'DATABASE' and policy['scope_value'] is None and policy['priority'] == 100
+    assert policy['priority'] == 100 and policy['all_users'] is False and policy['departments'] == []
 
-    assert c.post('/api/policies', json={**body, 'subject_id': 'ghost'}).status_code == 422
-    assert c.post('/api/policies', json={**body, 'subject_type': 'AGENT'}).status_code == 422  # user-a는 에이전트 아님
-    assert c.post('/api/policies', json={**body, 'target_server_id': 'nope'}).status_code == 422
+    assert c.post('/api/policies', json={**body, 'user_ids': ['ghost']}).status_code == 422
+    assert c.post('/api/policies', json={**body, 'agent_ids': ['cursor']}).status_code == 422  # 등록 안 된 종류
+    assert c.post('/api/policies', json={**body, 'server_ids': ['nope']}).status_code == 422
+    assert c.post('/api/policies', json={**body, 'departments': ['없는팀']}).status_code == 422
     assert c.post('/api/policies', json={**body, 'effect': 'allow'}).status_code == 422
-    assert c.post('/api/policies', json={**body, 'scope_type': 'TABLE'}).status_code == 422
+    # "전체"가 아니면 하나 이상 골라야 한다
+    assert c.post('/api/policies', json={**body, 'user_ids': []}).status_code == 422
+    assert c.post('/api/policies', json={**body, 'server_ids': []}).status_code == 422
+
+    # "전체"를 고르면 목록은 비워서 저장
+    r = c.post('/api/policies', json={**body, 'all_agents': True})
+    assert r.status_code == 201 and r.json()['agent_ids'] == []
+    c.delete(f"/api/policies/{r.json()['id']}")
 
     r = c.patch(f"/api/policies/{policy['id']}", json={'effect': 'DENY', 'priority': 10})
     assert r.json()['effect'] == 'DENY' and r.json()['priority'] == 10
-    assert c.patch(f"/api/policies/{policy['id']}", json={'subject_type': 'AGENT'}).status_code == 422
+    assert c.patch(f"/api/policies/{policy['id']}", json={'user_ids': []}).status_code == 422
+    r = c.patch(f"/api/policies/{policy['id']}", json={'all_users': True})
+    assert r.json()['all_users'] is True and r.json()['user_ids'] == []
 
-    assert len(c.get('/api/policies', params={'subject_id': 'user-a'}).json()) == 1
-    assert c.get('/api/policies', params={'subject_type': 'AGENT'}).json() == []
+    assert len(c.get('/api/policies').json()) == 1
 
     assert c.delete(f"/api/policies/{policy['id']}").status_code == 204
     assert c.get(f"/api/policies/{policy['id']}").status_code == 404
     assert c.get('/api/policies/not-a-uuid').status_code == 422
+
+
+def test_departments_come_from_users(client):
+    client.post('/api/agent-users', json={'id': 'u1', 'name': 'a', 'department': '보안팀'})
+    client.post('/api/agent-users', json={'id': 'u2', 'name': 'b', 'department': '개발팀'})
+    client.post('/api/agent-users', json={'id': 'u3', 'name': 'c', 'department': '보안팀'})
+    client.post('/api/agent-users', json={'id': 'u4', 'name': 'd'})
+    assert client.get('/api/departments').json() == ['개발팀', '보안팀']
 
 
 def test_health(client):
