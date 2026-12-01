@@ -10,7 +10,7 @@ Gateway 설치와 Claude Code 등록은 [mcp-gateway/README](../mcp-gateway/READ
 | GATEWAY_LOG_API_URL | http://127.0.0.1:8000/api/v1/logs (POST 전체 경로) |
 | GATEWAY_LOG_ENABLED | true. false면 원본 파일만 기록한다 |
 | GATEWAY_USER_ID | local-user. 관리자 콘솔에 등록한 사용자 ID |
-| GATEWAY_AGENT_ID | dbhub-agent. 관리자 콘솔에 등록한 에이전트 ID |
+| GATEWAY_AGENT_ID | 없음. 지정하지 않으면 MCP initialize의 clientInfo로 에이전트 종류(claude_code·cursor·codex)를 알아낸다. 모르는 클라이언트는 unknown_agent. 지정하면 그 값으로 고정 |
 | GATEWAY_OUTBOX_DIR | GATEWAY_LOG_DIR 아래 behavior-outbox |
 | GATEWAY_LOG_DIR | 저장소 logs/ (원본 파일과 기본 대기열 위치) |
 
