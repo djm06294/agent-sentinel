@@ -9,9 +9,6 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 Identifier = Annotated[str, StringConstraints(min_length=1, max_length=128,
                                              pattern=r'^[A-Za-z0-9][A-Za-z0-9_.:/-]*$')]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-Host = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255,
-                                       pattern=r'^[A-Za-z0-9.:\-\[\]]+$')]
-Port = Annotated[int, Field(ge=1, le=65535)]
 Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
 Email = Annotated[str, StringConstraints(strip_whitespace=True, max_length=254,
                                         pattern=r'^[^@\s]+@[^@\s]+\.[^@\s]+$')]
@@ -21,6 +18,8 @@ Effect = Literal['ALLOW', 'DENY']
 ScopeType = Literal['DATABASE']  # TODO(Q1 권한 단위): SCHEMA/TABLE은 확정 후 추가
 # 에이전트 종류. Gateway가 MCP clientInfo로 알아낸 값과 같아야 한다 (mcp-gateway/src/agent-kind.ts).
 AgentKind = Literal['claude_code', 'cursor', 'codex']
+DbType = Literal['POSTGRESQL', 'MYSQL', 'MARIADB', 'SQLSERVER', 'SQLITE', 'ORACLE']
+McpType = Literal['DBHUB']
 
 
 class Input(BaseModel):
@@ -100,17 +99,17 @@ class AgentRead(Output):
 class ServerCreate(Input):
     id: Identifier
     name: Name
-    host: Host
-    port: Port = 5432
+    db_type: DbType = 'POSTGRESQL'
+    mcp_type: McpType = 'DBHUB'
     database: Identifier
     is_active: bool = True
 
 
 class ServerUpdate(Patch):
-    non_nullable = frozenset({'name', 'host', 'port', 'database', 'is_active'})
+    non_nullable = frozenset({'name', 'db_type', 'mcp_type', 'database', 'is_active'})
     name: Name | None = None
-    host: Host | None = None
-    port: Port | None = None
+    db_type: DbType | None = None
+    mcp_type: McpType | None = None
     database: Identifier | None = None
     is_active: bool | None = None
 
@@ -118,8 +117,8 @@ class ServerUpdate(Patch):
 class ServerRead(Output):
     id: str
     name: str
-    host: str
-    port: int
+    db_type: str
+    mcp_type: str
     database: str
     is_active: bool
 

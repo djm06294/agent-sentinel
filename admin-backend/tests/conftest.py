@@ -33,6 +33,5 @@ def seeded(client):
     assert client.post('/api/agents', json={'id': 'claude_code', 'name': 'Claude Code'}).status_code == 201
     assert client.post('/api/agent-users', json={'id': 'user-a', 'name': '김주영', 'agent_ids': ['claude_code']}
                        ).status_code == 201
-    assert client.post('/api/servers', json={'id': 'biz-pg', 'name': '업무 DB', 'host': 'localhost',
-                                             'port': 5433, 'database': 'mydb'}).status_code == 201
+    assert client.post('/api/servers', json={'id': 'biz-pg', 'name': '업무 DB', 'database': 'mydb'}).status_code == 201
     return client

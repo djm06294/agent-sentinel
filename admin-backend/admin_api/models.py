@@ -51,13 +51,13 @@ class Agent(Timestamps, Base):
 
 
 class TargetServer(Timestamps, Base):
-    """에이전트가 접속하는 대상 DB 서버."""
+    """에이전트가 접근하는 대상 DB와 그 DB에 연결하는 MCP. 접속 정보(주소·비밀번호)는 Gateway 설정에 둔다."""
     __tablename__ = 'target_server'
-    __table_args__ = (CheckConstraint('port BETWEEN 1 AND 65535', name='ck_server_port'),)
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
-    host: Mapped[str] = mapped_column(String(255), nullable=False)
-    port: Mapped[int] = mapped_column(Integer, nullable=False)
+    db_type: Mapped[str] = mapped_column(String(16), nullable=False, default='POSTGRESQL')
+    mcp_type: Mapped[str] = mapped_column(String(16), nullable=False, default='DBHUB')
+    # Gateway가 server_id 없이 보내면 이 DB 이름으로 서버를 찾는다
     database: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
 

@@ -59,12 +59,14 @@ def test_user_agent_link_requires_existing_agent(client):
     assert client.patch('/api/agent-users/u1', json={'agent_ids': []}).json()['agent_ids'] == []
 
 
-def test_server_crud_and_port_validation(client):
-    assert client.post('/api/servers', json={'id': 's1', 'name': 'n', 'host': 'h', 'port': 70000,
-                                             'database': 'd'}).status_code == 422
-    r = client.post('/api/servers', json={'id': 's1', 'name': 'n', 'host': 'localhost', 'database': 'mydb'})
-    assert r.status_code == 201 and r.json()['port'] == 5432
-    assert client.patch('/api/servers/s1', json={'port': 5433}).json()['port'] == 5433
+def test_server_crud_and_type_validation(client):
+    assert client.post('/api/servers', json={'id': 's1', 'name': 'n', 'database': 'd', 'db_type': 'mongo'}
+                       ).status_code == 422
+    assert client.post('/api/servers', json={'id': 's1', 'name': 'n', 'database': 'd', 'host': 'h'}
+                       ).status_code == 422
+    r = client.post('/api/servers', json={'id': 's1', 'name': 'n', 'database': 'mydb'})
+    assert r.status_code == 201 and r.json()['db_type'] == 'POSTGRESQL' and r.json()['mcp_type'] == 'DBHUB'
+    assert client.patch('/api/servers/s1', json={'db_type': 'ORACLE'}).json()['db_type'] == 'ORACLE'
 
 
 def test_policy_crud(seeded):
