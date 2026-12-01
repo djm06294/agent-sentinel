@@ -242,7 +242,7 @@ export function PolicyFormDialog({ open, onOpenChange, policy, onSubmit, pending
                     <SelectContent>
                       {servers.map((s) => (
                         <SelectItem key={s.id} value={s.id}>
-                          {s.name} <span className="text-muted-foreground font-mono text-xs">{s.host}:{s.port}</span>
+                          {s.name} <span className="text-muted-foreground font-mono text-xs">{s.database}</span>
                         </SelectItem>
                       ))}
                     </SelectContent>

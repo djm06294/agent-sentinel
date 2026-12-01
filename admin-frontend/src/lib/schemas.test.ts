@@ -39,20 +39,26 @@ describe('정책 폼', () => {
 })
 
 describe('관리 폼', () => {
+  const user = { id: 'local-user', name: '김주영', email: '', department: '', agent_ids: [] }
+
   it('사용자 ID는 백엔드와 같은 식별자 규칙을 쓴다', () => {
-    expect(userSchema.safeParse({ id: 'local-user', name: '김주영', department: '' }).success).toBe(true)
-    expect(userSchema.safeParse({ id: '-bad', name: 'a', department: '' }).success).toBe(false)
-    expect(userSchema.safeParse({ id: 'has space', name: 'a', department: '' }).success).toBe(false)
+    expect(userSchema.safeParse(user).success).toBe(true)
+    expect(userSchema.safeParse({ ...user, id: '-bad' }).success).toBe(false)
+    expect(userSchema.safeParse({ ...user, id: 'has space' }).success).toBe(false)
   })
 
-  it('빈 부서는 null로 바꾼다', () => {
-    expect(userSchema.parse({ id: 'u', name: 'a', department: ' ' }).department).toBeNull()
+  it('빈 부서·이메일은 null로 바꾸고, 이메일 형식을 검사한다', () => {
+    const parsed = userSchema.parse({ ...user, department: ' ', email: ' ' })
+    expect(parsed.department).toBeNull()
+    expect(parsed.email).toBeNull()
+    expect(userSchema.parse({ ...user, email: ' a@example.com ' }).email).toBe('a@example.com')
+    expect(userSchema.safeParse({ ...user, email: 'not-an-email' }).success).toBe(false)
   })
 
-  it('포트는 1~65535', () => {
-    const server = { id: 's', name: 'n', host: 'localhost', database: 'mydb' }
-    expect(serverSchema.safeParse({ ...server, port: 5432 }).success).toBe(true)
-    expect(serverSchema.safeParse({ ...server, port: 0 }).success).toBe(false)
-    expect(serverSchema.safeParse({ ...server, port: 70000 }).success).toBe(false)
+  it('서버는 DB 종류와 연결 MCP를 골라야 한다', () => {
+    const server = { id: 's', name: 'n', db_type: 'POSTGRESQL', mcp_type: 'DBHUB', database: 'mydb' }
+    expect(serverSchema.safeParse(server).success).toBe(true)
+    expect(serverSchema.safeParse({ ...server, db_type: '' }).success).toBe(false)
+    expect(serverSchema.safeParse({ ...server, database: 'bad db' }).success).toBe(false)
   })
 })

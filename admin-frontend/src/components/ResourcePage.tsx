@@ -11,6 +11,7 @@ import { toast } from 'sonner'
 import type { z } from 'zod'
 
 import { FieldError, PageHeader, TableState } from '@/components/common'
+import { MultiSelect, type MultiOption } from '@/components/MultiSelect'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -30,9 +31,11 @@ import { errorMessage } from '@/lib/api'
 export interface FormField {
   name: string
   label: string
-  type?: 'text' | 'number' | 'select'
+  type?: 'text' | 'number' | 'select' | 'multiselect'
   placeholder?: string
-  options?: { value: string; label: string }[]
+  options?: MultiOption[]
+  /** text 칸의 자동완성 후보 (예: 이미 쓰는 부서 이름) */
+  suggestions?: string[]
   /** 등록할 때만 입력 (ID처럼 바꿀 수 없는 값) */
   createOnly?: boolean
   hint?: string
@@ -216,14 +219,39 @@ export function ResourcePage<T extends { id: string; is_active: boolean }, F ext
                         </Select>
                       )}
                     />
-                  ) : (
-                    <Input
-                      id={f.name}
-                      type={f.type ?? 'text'}
-                      placeholder={f.placeholder}
-                      aria-invalid={!!errors[f.name]}
-                      {...register(f.name as never, f.type === 'number' ? { valueAsNumber: true } : {})}
+                  ) : f.type === 'multiselect' ? (
+                    <Controller
+                      control={control}
+                      name={f.name as never}
+                      render={({ field }) => (
+                        <MultiSelect
+                          id={f.name}
+                          options={f.options ?? []}
+                          value={field.value as string[]}
+                          onChange={field.onChange}
+                          placeholder={f.placeholder}
+                          invalid={!!errors[f.name]}
+                        />
+                      )}
                     />
+                  ) : (
+                    <>
+                      <Input
+                        id={f.name}
+                        type={f.type ?? 'text'}
+                        placeholder={f.placeholder}
+                        list={f.suggestions ? `${f.name}-suggestions` : undefined}
+                        aria-invalid={!!errors[f.name]}
+                        {...register(f.name as never, f.type === 'number' ? { valueAsNumber: true } : {})}
+                      />
+                      {f.suggestions && (
+                        <datalist id={`${f.name}-suggestions`}>
+                          {f.suggestions.map((v) => (
+                            <option key={v} value={v} />
+                          ))}
+                        </datalist>
+                      )}
+                    </>
                   )}
                   {f.hint && !errors[f.name] && <p className="text-muted-foreground text-xs">{f.hint}</p>}
                   <FieldError message={errors[f.name]?.message} />
