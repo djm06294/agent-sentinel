@@ -6,6 +6,9 @@ Base URL: `http://localhost:8000`. JSON 본문, Content-Type `application/json`.
 |---|---|---|
 | POST /api/v1/logs | 201 | 검증 후 커밋된 로그 반환 |
 | GET /api/v1/logs/{log_id} | 200 | UUID 단건 조회 |
+| GET /api/v1/alerts | 200 | 이상탐지 알림 목록 (아래 "이상탐지 알림") |
+| GET /api/v1/alerts/{alert_id} | 200 | 알림 상세와 근거 로그 |
+| PATCH /api/v1/alerts/{alert_id} | 200 | 관리자 판정 (open / normal / suspicious) |
 | GET /health | 200 | 프로세스 생존 |
 | GET /ready | 200 / 503 | DB 연결 및 behavior_logs 접근 확인 |
 
@@ -59,6 +62,20 @@ GET 응답 구조도 동일하다. 응답 metadata의 미지정 필드는 null�
 `denied`/`failure` 로그를 정상 수신하면 201이다. 기록된 행동의 결과와 수집 API 결과는 별개다.
 이 서비스는 접근 권한을 판정하지 않는다.
 
-인증·배치·목록 조회·수정·삭제 API는 제공하지 않는다. 503 직후 실제 커밋 여부가 불명확할 수 있으므로
+행동 로그에 대한 인증·배치·목록 조회·수정·삭제 API는 제공하지 않는다. 503 직후 실제 커밋 여부가 불명확할 수 있으므로
 생산자는 같은 순번을 유지해서 재전송하고 409를 별도 처리해야 한다.
 스키마의 실행 가능한 명세는 `/openapi.json`과 `/docs`를 사용한다.
+
+## 이상탐지 알림
+
+2계층 이상탐지기(`log-detector`)가 만든 알림을 조회하고 관리자가 판정한다. 알림을 만들거나 지우는 API는 없다.
+필드와 판정의 의미는 [ANOMALY_DETECTION 7절](ANOMALY_DETECTION.md#7-알림-api)을 따른다.
+
+| 요청 | 설명 |
+|---|---|
+| `GET /api/v1/alerts?status=&rule_id=&user_id=&agent_id=&limit=50&offset=0` | 모든 조건은 선택. `limit` 1–200, `offset` 0 이상. `window_start` 내림차순. 응답 `{"data": [...], "meta": {"total", "limit", "offset"}}` |
+| `GET /api/v1/alerts/{alert_id}` | 목록 항목 + `events`(규칙이 센 로그, 시간순 최대 100건). 없으면 404 |
+| `PATCH /api/v1/alerts/{alert_id}` | 본문 `{"status": "normal" \| "suspicious" \| "open"}`만 허용. `normal`·`suspicious`면 `reviewed_at` 설정, `open`이면 null. 없으면 404 |
+
+잘못된 `status`·`rule_id`·식별자·`limit`, PATCH의 다른 키는 422 `validation_error`다.
+이 API도 아직 인증이 없다(T-03). 127.0.0.1에만 노출한다.

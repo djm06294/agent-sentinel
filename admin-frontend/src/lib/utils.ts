@@ -17,3 +17,14 @@ export function formatKst(iso: string) {
     hour12: false,
   }).format(new Date(iso))
 }
+
+/** 같은 날 안의 시각만 (예: 14:20, seconds면 14:20:05) */
+export function formatKstTime(iso: string, seconds = false) {
+  return new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: seconds ? '2-digit' : undefined,
+    hourCycle: 'h23',
+  }).format(new Date(iso))
+}

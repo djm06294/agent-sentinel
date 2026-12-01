@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router'
 
 import { AppLayout } from '@/components/layout/AppLayout'
+import { AlertsPage } from '@/pages/alerts/AlertsPage'
 import { PlaceholderPage } from '@/pages/PlaceholderPage'
 import { PoliciesPage } from '@/pages/policies/PoliciesPage'
 import { AgentsPage, ServersPage, UsersPage } from '@/pages/ResourcePages'
@@ -35,16 +36,7 @@ export default function App() {
             />
           }
         />
-        <Route
-          path="alerts"
-          element={
-            <PlaceholderPage
-              title="이상 알림"
-              description="이상탐지 서비스가 찾아낸 의심 행동입니다."
-              plan="탐지 결과 형식이 확정되면(서영님 서비스) 목록과 판단 근거를 보여줍니다."
-            />
-          }
-        />
+        <Route path="alerts" element={<AlertsPage />} />
         <Route path="*" element={<Navigate to="/policies" replace />} />
       </Route>
     </Routes>

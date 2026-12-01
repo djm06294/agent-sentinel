@@ -4,6 +4,7 @@
 
 - 스택: TypeScript, React 19, Vite 6, Tailwind CSS 4, shadcn/ui, React Router 7, TanStack Query 5, React Hook Form + Zod
 - 개발 서버는 `/api` 요청을 관리자 백엔드로 넘깁니다 (`vite.config.ts` 프록시). 다른 주소면 `ADMIN_API_URL`로 바꿉니다.
+- 이상 알림(`/api/v1/alerts`)만 로그 서버(`app/`, :8000)로 넘깁니다. 다른 주소면 `LOG_API_URL`로 바꿉니다.
 
 ## 화면
 
@@ -15,7 +16,7 @@
 | F-05 | 대상 서버: 목록, 등록·수정, 활성/비활성 | ✅ |
 | F-02 | 대시보드 | 준비 중 화면 |
 | F-07 | 행동 로그 | 준비 중 화면 |
-| F-08 | 이상 알림 | 준비 중 화면 |
+| F-08 | 이상 알림: 목록(상태 필터, 30초마다 갱신), 판단 근거·근거 로그, 정상·이상 판정 ([명세](../docs/ANOMALY_DETECTION.md) 8절) | ✅ |
 | F-01 | 로그인 | 백엔드 인증(T-03) 후 |
 
 - 시각은 서버 UTC 값을 한국 시간으로 표시합니다.
@@ -28,6 +29,12 @@
 
 ```powershell
 docker compose up -d control-db admin-api   # http://127.0.0.1:8001
+```
+
+이상 알림 화면은 로그 서버와 이상탐지기도 필요합니다.
+
+```powershell
+docker compose up -d log-db log-api log-detector   # http://127.0.0.1:8000
 ```
 
 ```powershell
