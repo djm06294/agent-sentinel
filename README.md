@@ -4,6 +4,7 @@ AI 에이전트 행동 기록을 위한 MCP Gateway와 로그 수신 서비스�
 
 - `mcp-gateway/`: 팀원의 DBHub 중계·원본 로그 수집 구성요소. [Gateway 실행 안내](mcp-gateway/README.md).
 - `app/`: 서영의 HTTP 로그 수신·검증·PostgreSQL 저장·단건 조회 서비스.
+- `app/detector/`: 2계층 이상탐지기(Compose `log-detector`). 허용된 호출을 주체별 평소 행동과 비교해 알림을 만든다. [이상탐지 명세](docs/ANOMALY_DETECTION.md).
 - `admin-backend/`: 주영의 관리자 백엔드. 사용자·에이전트·대상 서버·접근 정책 관리와 정책 확인 API(:8001, control_db). [실행 안내](admin-backend/README.md).
 - `admin-frontend/`: 주영의 관리자 콘솔(React). 접근 정책·사용자·에이전트·대상 서버 관리 화면. [실행 안내](admin-frontend/README.md).
 - Gateway의 tools/call 결과가 로그 수신 API를 통해 PostgreSQL에 자동 저장된다. [통합 실행 안내](docs/GATEWAY_PIPELINE.md).
@@ -51,19 +52,22 @@ Postman과 실제 PostgreSQL 통합 테스트는 [TEST_GUIDE](docs/TEST_GUIDE.md
 app/
   main.py                  앱, 상태 점검, 크기 제한, 오류 응답
   api/routes/logs.py       POST/GET 라우트
+  api/routes/alerts.py     이상탐지 알림 조회·판정
   core/config.py          환경변수와 비밀값 설정
   db/database.py          연결 풀과 요청별 세션
   db/models.py            SQLAlchemy PostgreSQL 모델
   schemas/log.py          Pydantic 입력·출력·metadata 검증
   services/log_service.py 저장 트랜잭션과 조회
+  services/alert_service.py 알림 조회·판정
+  detector/               이상탐지기: 설정, 기준선, 탐지 항목, 주기 실행
 migrations/                Alembic 초기 스키마 및 변경 이력
 tests/                     Mock 단위 / PostgreSQL 통합 테스트
 examples/                  6가지 합성 시나리오
 postman/                   Collection v2.1
-tools/                     예제 생성, 실제 HTTP smoke test
+tools/                     예제 생성, 실제 HTTP smoke test, 이상탐지 시연·리포트
 docs/                      API, DB, 테스트 및 검증 결과
 Dockerfile                 Python API 이미지
-compose.yaml               log-api / log-db / 영속 볼륨
+compose.yaml               log-api / log-detector / log-db / 영속 볼륨
 compose.local.yaml         선택적 localhost DB 포트
 requirements*.txt          의존성
 ```
@@ -90,4 +94,4 @@ metadata는 숫자·열거형 허용 목록만 받으며 확장은 코드·스�
 - 각자 `.env`를 생성하고 로컬 비밀번호를 설정한다. `.env`, 가상환경, DB 데이터는 공유하지 않는다.
 - 최신 `main`에서 기능 브랜치를 만들어 작업하고 PR 검토 후 병합한다. 공유 브랜치에 강제 푸시하지 않는다.
 - 팀원은 저장소를 clone한 뒤 위 Docker 실행 절차로 실행할 수 있다. Docker 이미지와 DB 볼륨은 각 컴퓨터에서 생성된다.
-- 서영의 구현 범위는 로그 수신·저장·단건 조회다. Gateway와 저장 API의 연동을 추가 검증했다. 관리자 UI, 정책 판정, 이상탐지는 후속 작업이다.
+- 서영의 구현 범위는 로그 수신·저장·단건 조회다. Gateway와 저장 API의 연동을 추가 검증했다. 관리자 UI, 정책 판정은 팀원 작업이다. 이상탐지(2계층)는 [ANOMALY_DETECTION](docs/ANOMALY_DETECTION.md)에 따라 추가했다.

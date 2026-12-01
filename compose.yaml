@@ -32,6 +32,33 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
+  # 2계층 이상탐지기 (docs/ANOMALY_DETECTION.md). log-api와 같은 이미지·DB를 쓰고,
+  # log-api가 시작할 때 마이그레이션을 마친 뒤 실행한다.
+  log-detector:
+    build: .
+    command: ["python", "-m", "app.detector"]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sentinel_logs}
+      POSTGRES_USER: ${POSTGRES_USER:-sentinel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      DB_HOST: log-db
+      DB_PORT: 5432
+      # 비워 두면 app/detector/config.py의 기본값을 쓴다 (문서 10절)
+      DETECTOR_INTERVAL_SECONDS: ${DETECTOR_INTERVAL_SECONDS:-}
+      DETECT_TIMEZONE: ${DETECT_TIMEZONE:-}
+      DETECT_BASELINE_DAYS: ${DETECT_BASELINE_DAYS:-}
+      DETECT_MIN_ACTIVE_WINDOWS: ${DETECT_MIN_ACTIVE_WINDOWS:-}
+      DETECT_MIN_ACTIVE_DAYS: ${DETECT_MIN_ACTIVE_DAYS:-}
+      DETECT_SIGMA: ${DETECT_SIGMA:-}
+      DETECT_CALL_FLOOR: ${DETECT_CALL_FLOOR:-}
+      DETECT_CALL_FIXED: ${DETECT_CALL_FIXED:-}
+      DETECT_FAILURE_FLOOR: ${DETECT_FAILURE_FLOOR:-}
+      DETECT_FAILURE_FIXED: ${DETECT_FAILURE_FIXED:-}
+      DETECT_HOUR_MIN_CALLS: ${DETECT_HOUR_MIN_CALLS:-}
+    depends_on:
+      log-api:
+        condition: service_healthy
+    restart: unless-stopped
   # 관리자 백엔드(정책·사용자·에이전트·서버 관리)와 control_db. 로그 DB와 분리한다.
   control-db:
     image: postgres:17.5-bookworm

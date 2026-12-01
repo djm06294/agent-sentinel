@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest'
+
+import { alertQueryString, evidence, type Alert } from '@/lib/alerts'
+import { formatKstTime } from '@/lib/utils'
+
+const base: Alert = {
+  alert_id: '3f0e',
+  rule_id: 'CALL_SPIKE',
+  user_id: 'local-user',
+  agent_id: 'dbhub-agent',
+  window_start: '2026-12-01T05:10:00Z',
+  window_end: '2026-12-01T05:20:00Z',
+  event_count: 47,
+  threshold: 20,
+  baseline: {
+    type: 'subject',
+    period_start: '2026-11-17',
+    period_end: '2026-11-30',
+    active_windows: 86,
+    active_days: 9,
+    mean: 8,
+    std: 4,
+  },
+  first_event_at: '2026-12-01T05:10:04Z',
+  last_event_at: '2026-12-01T05:18:52Z',
+  status: 'open',
+  reviewed_at: null,
+  created_at: '2026-12-01T05:13:31Z',
+  updated_at: '2026-12-01T05:19:01Z',
+}
+
+describe('알림 판단 근거 (문서 8절 문구)', () => {
+  it('호출 급증은 평소 평균과 기준을 보여준다', () => {
+    expect(evidence(base)).toBe('10분 동안 호출 47건. 평소 평균 8건, 기준 20건')
+  })
+
+  it('실패 급증은 평균을 소수 한 자리까지 보여준다', () => {
+    const alert: Alert = { ...base, rule_id: 'FAILURE_SPIKE', event_count: 12, threshold: 5, baseline: { ...base.baseline, mean: 0.417 } }
+    expect(evidence(alert)).toBe('10분 동안 실패 12건. 평소 평균 0.4건, 기준 5건')
+  })
+
+  it('기록이 부족하면 고정 기준이라고 알린다', () => {
+    const alert: Alert = { ...base, event_count: 63, threshold: 60, baseline: { ...base.baseline, type: 'fixed', mean: undefined } }
+    expect(evidence(alert)).toBe('10분 동안 호출 63건. 기록 부족으로 고정 기준 60건 적용')
+  })
+
+  it('평소와 다른 시간대는 시각과 기준 기간을 보여준다', () => {
+    const alert: Alert = {
+      ...base,
+      rule_id: 'UNUSUAL_HOUR',
+      event_count: 5,
+      threshold: 3,
+      baseline: { ...base.baseline, mean: undefined, hour: 3, hour_active_days: 0 },
+    }
+    expect(evidence(alert)).toBe('03시에 호출 5건. 지난 14일 동안 이 시간대 사용 기록 없음')
+  })
+})
+
+describe('알림 목록 요청', () => {
+  it('상태를 고르지 않으면 보내지 않는다', () => {
+    expect(alertQueryString({ limit: 50, offset: 0 })).toBe('?limit=50&offset=0')
+    expect(alertQueryString({ status: 'open', limit: 50, offset: 50 })).toBe('?limit=50&offset=50&status=open')
+  })
+
+  it('구간 끝 시각을 한국 시간으로 표시한다', () => {
+    expect(formatKstTime('2026-12-01T05:20:00Z')).toBe('14:20')
+    expect(formatKstTime('2026-12-01T05:20:05Z', true)).toBe('14:20:05')
+  })
+})

@@ -96,3 +96,31 @@ SELECT는 log-db 컨테이너의 psql로 실행하여 API 응답과 별도로 �
 - 두 차례 실제 실행에서 합성 로그 총 4건 추가, 삭제하지 않음.
 - 업무 SQL 대상은 DBHub SQLite 데모 DB, 로그 저장은 실제 Docker PostgreSQL. Claude Code UI 등록 및 실제 업무 PostgreSQL 연결은 미검증.
 - Gateway 테스트 프로세스는 종료. 로그 API/DB는 유지. 기존 의존성 경고는 앞 절과 같으며 해결됐다고 주장하지 않음.
+
+## 이상탐지(2계층) 검증 (2026-12-01)
+
+브랜치 feat/anomaly-detection. [ANOMALY_DETECTION](ANOMALY_DETECTION.md) D-01~D-07 구현 후 실행한 결과다.
+
+| 항목 | 실제 결과 |
+|---|---|
+| Python 단위 테스트 (Windows, Python 3.14) | 55 passed (통합 43 deselected) |
+| PostgreSQL 통합 테스트 (컨테이너 Python 3.13, 별도 sentinel_logs_test) | 43 passed: 스키마 21, 탐지기 16, 알림 API 3, 리포트 2, 기존 1 |
+| 콘솔 lint / Vitest / tsc / vite build | 오류 0(기존 경고 4) / 13 passed / 통과 / 통과 |
+| 격리 Compose 스택(-p sentinel-e2e, :8100, 별도 볼륨) | log-db·log-api·log-detector 기동, 0002 마이그레이션 적용, 탐지기 재시작 0회 |
+| tools/simulate_anomalies.py | 평소 기록 588건 + 이상 행동 65건 저장. 한 주기(5초 설정)에 알림 3건: UNUSUAL_HOUR 5/3, CALL_SPIKE 45/20, FAILURE_SPIKE 12/5. 평소 기록에서 생긴 알림 0건 |
+| 알림 API | 목록 total 3, FAILURE_SPIKE 상세 근거 로그 12건(TOOL_EXECUTION_FAILED만), PATCH suspicious → reviewed_at 설정 |
+| python -m app.detector --once | 정상 0, 없는 시간대 2, 잘못된 DETECT_SIGMA 2. 서비스와 동시 실행해도 중복 알림 없음 |
+| tools/detection_report.py | 주체별 분포·기준·날짜별 알림 수 출력 확인 |
+| 콘솔 /alerts (Vite, LOG_API_URL=:8100) | 미판정 필터·전체 필터, 판단 근거 문구, 상세 근거 로그, 정상 판정 후 목록 갱신 확인 |
+
+- 개발 DB(sentinel_logs)와 실행 중이던 log-api·log-db는 건드리지 않았다. 격리 스택은 검증 후 컨테이너·볼륨·이미지를 모두 지웠다.
+- 개발 환경의 log-api 이미지는 아직 이전 코드다. `docker compose up -d --build`로 다시 빌드하면 시작할 때 0002가 적용되고 log-detector가 함께 뜬다.
+- 관리자 백엔드(:8001)를 띄우지 않아 콘솔은 사용자·에이전트 이름 대신 ID를 보여줬다(설계된 동작).
+- 실사용 로그로 한 검증과 기준값 조정(D-07)은 아직 하지 않았다. 아래 표에 기록한다.
+
+### 기준값 조정 기록 (D-07)
+
+실사용 로그를 모은 뒤 `docker compose exec log-detector python tools/detection_report.py`로 확인하고 한 줄씩 남긴다.
+
+| 날짜 | 기간·주체 수 | 설정 (배수 / 호출 최소·고정 / 실패 최소·고정 / 시간대 최소) | 주체당 하루 최대 알림 | 조정 내용과 이유 |
+|---|---|---|---|---|

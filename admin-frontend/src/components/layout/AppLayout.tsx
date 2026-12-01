@@ -25,7 +25,7 @@ const groups: { title: string; items: NavItem[] }[] = [
     items: [
       { to: '/dashboard', label: '대시보드', icon: LayoutDashboard },
       { to: '/logs', label: '행동 로그', icon: ScrollText },
-      { to: '/alerts', label: '이상 알림', icon: BellRing },
+      { to: '/alerts', label: '이상 알림', icon: BellRing, ready: true },
     ],
   },
   {

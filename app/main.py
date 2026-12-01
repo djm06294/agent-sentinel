@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException
 
+from app.api.routes.alerts import router as alerts_router
 from app.api.routes.logs import router
 from app.db.database import get_db
 
@@ -44,6 +45,7 @@ class BodyLimitMiddleware:
 app = FastAPI(title='Agent Sentinel Log API', version='1.0.0')
 app.add_middleware(BodyLimitMiddleware)
 app.include_router(router)
+app.include_router(alerts_router)
 
 
 @app.exception_handler(RequestValidationError)

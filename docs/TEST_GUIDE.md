@@ -88,7 +88,36 @@ Remove-Item Env:TEST_DATABASE_URL
 이 명령은 실제 개발 로그 DB에 합성 로그 1개를 저장한다. 출력된 ID를 SQL로 확인한다.
 이는 Postman 앱 실행 자체를 대체하는 검증 결과로 보고하면 안 된다.
 
-## 5. 합성 시나리오
+## 5. 이상탐지
+
+테스트 범위는 [ANOMALY_DETECTION 11절](ANOMALY_DETECTION.md#11-검증-완료-기준)과 같다.
+
+| 파일 | 내용 | DB |
+|---|---|---|
+| tests/test_detector_rules.py | 기준값 계산, 탐지 항목, 설정 검증 | 불필요 |
+| tests/test_alerts_api.py | 알림 API 입력 검증(단위) + 목록·상세·판정(통합) | 일부 PostgreSQL |
+| tests/test_detector.py | 기준선, 3개 탐지 항목, 늦은 도착, 멱등, 체크포인트, 동시 실행 | PostgreSQL |
+| tests/test_schema.py | 0002 마이그레이션 왕복, 모델 일치, 제약 조건 | PostgreSQL |
+
+통합 테스트는 위 4절과 같이 `tools/run_integration.py`로 실행한다. Compose의 log-api 이미지가 이번 코드보다
+오래됐다면 이미지를 다시 빌드하거나, 현재 코드를 마운트한 일회성 컨테이너로 실행한다.
+
+```powershell
+docker compose run --rm --no-deps -v "${PWD}:/service" log-api python tools/run_integration.py
+```
+
+탐지기 한 주기만 수동 실행: `docker compose exec log-detector python -m app.detector --once`
+
+시연: 탐지기가 켜진 상태에서 아래를 실행하면 `demo-user`/`demo-agent`로 평소 기록 7일치와 어제의 이상 행동 3가지를
+Log API에 보내고, 항목별 알림이 생길 때까지 기다린다. 개발 로그 DB에 합성 로그 약 650건을 남긴다.
+
+```powershell
+.venv\Scripts\python.exe tools/simulate_anomalies.py
+```
+
+실사용 로그로 기준값을 조정할 때는 `tools/detection_report.py`로 주체·날짜별 알림 수를 본다(ANOMALY_DETECTION 9절).
+
+## 6. 합성 시나리오
 
 | 파일 | 행동 | 결과 |
 |---|---|---|
@@ -103,7 +132,7 @@ Remove-Item Env:TEST_DATABASE_URL
 01~05와 같은 기본 세션을 재사용하면 순번 충돌이 발생할 수 있다. 같은 자료 재전송의 409는 의도된 동작이다.
 시나리오는 생산자가 보고한 행동 결과를 저장하는 것이며, 실제 업무 DB 호출이나 이상 판정을 수행하지 않는다.
 
-## 6. 문제 점검
+## 7. 문제 점검
 
 - `docker` 명령을 찾지 못함: Docker Desktop 설치 여부·PATH 확인 후 터미널 재시작.
 - Docker 엔진 연결 실패: Docker Desktop 시작, Linux containers 및 WSL2 설정 확인.
