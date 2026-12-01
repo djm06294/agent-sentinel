@@ -11,6 +11,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { RawLogger, type Direction, type EndReason } from './raw-logger.js';
 
+import { AgentIdentity } from './agent-kind.js';
 import { BehaviorLogger, EventOutbox } from './behavior-logger.js';
 import { databaseFromDbhubArgs, deniedResponse, PolicyClient, PolicyGate } from './policy-gate.js';
 
@@ -41,11 +42,16 @@ logInfo(`session_id=${rawLogger.sessionId}, 로그 저장 위치: ${rawLogger.di
 
 // Default identity is a local label, not an authenticated user identity.
 const userId = process.env.GATEWAY_USER_ID ?? 'local-user';
-const agentId = process.env.GATEWAY_AGENT_ID ?? 'dbhub-agent';
+// 에이전트 종류: GATEWAY_AGENT_ID로 고정하지 않으면 initialize의 clientInfo로 알아낸다 (claude_code 등)
+const agent = new AgentIdentity(process.env.GATEWAY_AGENT_ID || undefined, (id, clientName) => {
+  behaviorLogger?.setAgent(id);
+  policyGate?.setAgent(id);
+  logInfo(`에이전트 인식: ${JSON.stringify(clientName)} → ${id}`);
+});
 const behaviorLogger = process.env.GATEWAY_LOG_ENABLED === 'false' ? undefined : new BehaviorLogger(
   rawLogger.sessionId,
   userId,
-  agentId,
+  agent.id,
   new EventOutbox({
     url: process.env.GATEWAY_LOG_API_URL ?? 'http://127.0.0.1:8000/api/v1/logs',
     dir: process.env.GATEWAY_OUTBOX_DIR ?? join(logDir, 'behavior-outbox'),
@@ -72,7 +78,7 @@ const database = process.env.GATEWAY_DATABASE ?? databaseFromDbhubArgs(dbhubArgs
 const policyGate = policyUrl ? new PolicyGate(
   new PolicyClient({ url: policyUrl, timeoutMs: Number(process.env.GATEWAY_POLICY_TIMEOUT_MS) || undefined }),
   {
-    user_id: userId, agent_id: agentId, session_id: rawLogger.sessionId, database,
+    user_id: userId, agent_id: agent.id, session_id: rawLogger.sessionId, database,
     server_id: process.env.GATEWAY_SERVER_ID || undefined,
   },
   {
@@ -90,11 +96,12 @@ const policyGate = policyUrl ? new PolicyGate(
   },
 ) : undefined;
 logInfo(policyGate
-  ? `정책 확인 켜짐: ${policyUrl} (user=${userId}, agent=${agentId}, database=${database})`
+  ? `정책 확인 켜짐: ${policyUrl} (user=${userId}, agent=${process.env.GATEWAY_AGENT_ID || 'initialize에서 인식'}, database=${database})`
   : '정책 확인 꺼짐: GATEWAY_POLICY_API_URL 미지정 (모든 요청 전달)');
 
 // MCP stdio 전송은 메시지 1개 = JSON 1줄이므로 줄 단위로 중계한다
 function forward(direction: Direction, line: string): void {
+  if (direction === 'client_to_server') agent.observe(line);
   rawLogger.message(direction, line);
   behaviorLogger?.observe(direction, line);
   if (direction === 'server_to_client') process.stdout.write(line + '\n');
