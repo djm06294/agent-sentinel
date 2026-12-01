@@ -1,6 +1,5 @@
 /** 관리자 백엔드(admin-backend) API 클라이언트. 형식은 docs/specs/11_관리자백엔드.md 5절. */
 
-export type SubjectType = 'USER' | 'AGENT'
 export type Effect = 'ALLOW' | 'DENY'
 
 interface Timestamps {
@@ -55,21 +54,24 @@ export interface Server extends Timestamps {
   is_active: boolean
 }
 
+/** (사용자·부서) × 에이전트 × 대상 서버 → 허용/차단. all_*가 true면 "전체"이고 목록은 비어 있다 */
 export interface Policy extends Timestamps {
   id: string
   name: string
-  subject_type: SubjectType
-  subject_id: string
-  target_server_id: string
-  scope_type: 'DATABASE'
-  scope_value: string | null
   effect: Effect
   priority: number
+  all_users: boolean
+  user_ids: string[]
+  departments: string[]
+  all_agents: boolean
+  agent_ids: string[]
+  all_servers: boolean
+  server_ids: string[]
   is_active: boolean
   description: string | null
 }
 
-export type PolicyInput = Omit<Policy, 'id' | 'scope_type' | keyof Timestamps>
+export type PolicyInput = Omit<Policy, 'id' | keyof Timestamps>
 export type AgentUserInput = Omit<AgentUser, 'has_token' | keyof Timestamps>
 export type AgentInput = Omit<Agent, keyof Timestamps>
 export type ServerInput = Omit<Server, keyof Timestamps>

@@ -4,37 +4,48 @@ import { policySchema, toPolicyInput, type PolicyForm } from '@/pages/policies/P
 import { serverSchema, userSchema } from '@/lib/schemas'
 
 const policy: PolicyForm = {
-  name: ' 주영 업무 DB 허용 ',
+  name: ' 보안팀 업무 DB 허용 ',
   effect: 'ALLOW',
-  subject_type: 'USER',
-  subject_id: 'local-user',
-  target_server_id: 'biz-pg',
-  scope_value: '__all__',
+  all_users: false,
+  users: ['user:local-user', 'dept:보안팀'],
+  all_agents: true,
+  agent_ids: [],
+  all_servers: false,
+  server_ids: ['biz-pg'],
   priority: 100,
   is_active: true,
   description: '  ',
 }
 
 describe('정책 폼', () => {
-  it('서버 전체 선택과 빈 설명은 null로 보낸다', () => {
+  it('사용자와 부서를 나눠 보내고 빈 설명은 null로 보낸다', () => {
     const input = toPolicyInput(policySchema.parse(policy))
-    expect(input).toMatchObject({ name: '주영 업무 DB 허용', scope_value: null, description: null })
+    expect(input).toMatchObject({
+      name: '보안팀 업무 DB 허용',
+      user_ids: ['local-user'],
+      departments: ['보안팀'],
+      all_agents: true,
+      agent_ids: [],
+      server_ids: ['biz-pg'],
+      description: null,
+    })
+    expect(input).not.toHaveProperty('users')
   })
 
-  it('특정 데이터베이스는 그대로 보낸다', () => {
-    expect(toPolicyInput(policySchema.parse({ ...policy, scope_value: 'mydb' })).scope_value).toBe('mydb')
+  it('전체를 고르면 남아 있던 목록은 비워서 보낸다', () => {
+    const input = toPolicyInput(policySchema.parse({ ...policy, all_users: true, all_servers: true }))
+    expect(input).toMatchObject({ user_ids: [], departments: [], server_ids: [] })
   })
 
-  it('주체·서버를 고르지 않으면 거부한다', () => {
-    const result = policySchema.safeParse({ ...policy, subject_id: '', target_server_id: '' })
+  it('전체가 아니면서 아무것도 고르지 않으면 거부한다', () => {
+    const result = policySchema.safeParse({ ...policy, users: [], all_agents: false, server_ids: [] })
     expect(result.success).toBe(false)
-    expect(result.error?.issues.map((i) => i.path[0]).sort()).toEqual(['subject_id', 'target_server_id'])
+    expect(result.error?.issues.map((i) => i.path[0]).sort()).toEqual(['agent_ids', 'server_ids', 'users'])
   })
 
-  it('우선순위 범위와 데이터베이스 이름 형식을 검사한다', () => {
+  it('우선순위 범위를 검사한다', () => {
     expect(policySchema.safeParse({ ...policy, priority: 10001 }).success).toBe(false)
     expect(policySchema.safeParse({ ...policy, priority: Number.NaN }).success).toBe(false)
-    expect(policySchema.safeParse({ ...policy, scope_value: 'bad db' }).success).toBe(false)
   })
 })
 
