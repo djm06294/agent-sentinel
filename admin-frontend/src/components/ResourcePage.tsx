@@ -11,6 +11,7 @@ import { toast } from 'sonner'
 import type { z } from 'zod'
 
 import { FieldError, PageHeader, TableState } from '@/components/common'
+import { useDiscardGuard } from '@/components/DiscardGuard'
 import { MultiSelect, type MultiOption } from '@/components/MultiSelect'
 import { Button } from '@/components/ui/button'
 import {
@@ -32,7 +33,8 @@ export interface FormField {
   name: string
   label: string
   type?: 'text' | 'number' | 'select' | 'multiselect'
-  placeholder?: string
+  /** 함수면 지금 입력한 값에 따라 바뀐다 (예: 고른 종류의 이름) */
+  placeholder?: string | ((values: Record<string, unknown>) => string | undefined)
   options?: MultiOption[]
   /** text 칸의 자동완성 후보 (예: 이미 쓰는 부서 이름) */
   suggestions?: string[]
@@ -69,8 +71,11 @@ export function ResourcePage<T extends { id: string; is_active: boolean }, F ext
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const form = useForm<F>({ resolver: zodResolver(p.schema), defaultValues: p.defaults as never })
-  const { register, control, handleSubmit, reset, formState } = form
+  const { register, control, handleSubmit, reset, watch, formState } = form
   const errors = formState.errors as Record<string, { message?: string } | undefined>
+  const guard = useDiscardGuard(() => setOpen(false), editing !== null)
+  const current = watch() as Record<string, unknown>
+  const placeholderOf = (f: FormField) => (typeof f.placeholder === 'function' ? f.placeholder(current) : f.placeholder)
 
   useEffect(() => {
     if (open) reset((editing ? p.toForm(editing) : p.defaults) as never)
@@ -185,7 +190,7 @@ export function ResourcePage<T extends { id: string; is_active: boolean }, F ext
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent {...guard.contentProps}>
           <DialogHeader>
             <DialogTitle>
               {p.noun} {editing ? '수정' : '등록'}
@@ -229,7 +234,7 @@ export function ResourcePage<T extends { id: string; is_active: boolean }, F ext
                           options={f.options ?? []}
                           value={field.value as string[]}
                           onChange={field.onChange}
-                          placeholder={f.placeholder}
+                          placeholder={placeholderOf(f)}
                           invalid={!!errors[f.name]}
                         />
                       )}
@@ -239,7 +244,7 @@ export function ResourcePage<T extends { id: string; is_active: boolean }, F ext
                       <Input
                         id={f.name}
                         type={f.type ?? 'text'}
-                        placeholder={f.placeholder}
+                        placeholder={placeholderOf(f)}
                         list={f.suggestions ? `${f.name}-suggestions` : undefined}
                         aria-invalid={!!errors[f.name]}
                         {...register(f.name as never, f.type === 'number' ? { valueAsNumber: true } : {})}
@@ -268,6 +273,7 @@ export function ResourcePage<T extends { id: string; is_active: boolean }, F ext
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {guard.confirm}
     </>
   )
 }

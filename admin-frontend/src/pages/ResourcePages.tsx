@@ -124,7 +124,12 @@ export function AgentsPage() {
           options: AGENT_KINDS.filter((k) => !registered.has(k.value)).map((k) => ({ ...k })),
           hint: '종류마다 한 번만 등록합니다. 행동 로그의 agent_id와 같은 값입니다.',
         },
-        { name: 'name', label: '표시 이름', placeholder: 'Claude Code' },
+        {
+          name: 'name',
+          label: '표시 이름 (선택)',
+          placeholder: (v) => (v.id ? labelOf(AGENT_KINDS, v.id as string) : '종류를 먼저 선택하세요'),
+          hint: '비워 두면 에이전트 종류 이름으로 저장됩니다.',
+        },
       ]}
       create={(v) => api.agents.create(v as unknown as AgentInput)}
       update={(id, v) => api.agents.update(id, v as Partial<AgentInput>)}

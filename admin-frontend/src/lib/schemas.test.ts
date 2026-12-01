@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { policySchema, toPolicyInput, type PolicyForm } from '@/pages/policies/PolicyFormDialog'
-import { serverSchema, userSchema } from '@/lib/schemas'
+import { agentSchema, serverSchema, userSchema } from '@/lib/schemas'
 
 const policy: PolicyForm = {
   name: ' 보안팀 업무 DB 허용 ',
@@ -64,6 +64,13 @@ describe('관리 폼', () => {
     expect(parsed.email).toBeNull()
     expect(userSchema.parse({ ...user, email: ' a@example.com ' }).email).toBe('a@example.com')
     expect(userSchema.safeParse({ ...user, email: 'not-an-email' }).success).toBe(false)
+  })
+
+  it('에이전트 표시 이름을 비우면 종류 이름으로 저장한다', () => {
+    expect(agentSchema.parse({ id: 'cursor', name: '  ' }).name).toBe('Cursor')
+    expect(agentSchema.parse({ id: 'claude_code', name: '' }).name).toBe('Claude Code')
+    expect(agentSchema.parse({ id: 'cursor', name: '팀 Cursor' }).name).toBe('팀 Cursor')
+    expect(agentSchema.safeParse({ id: '', name: '' }).success).toBe(false)
   })
 
   it('서버는 DB 종류와 연결 MCP를 골라야 한다', () => {

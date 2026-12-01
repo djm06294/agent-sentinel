@@ -4,6 +4,7 @@ import { Controller, useForm, type Path } from 'react-hook-form'
 import { z } from 'zod'
 
 import { FieldError } from '@/components/common'
+import { useDiscardGuard } from '@/components/DiscardGuard'
 import { MultiSelect, type MultiOption } from '@/components/MultiSelect'
 import { Button } from '@/components/ui/button'
 import {
@@ -115,6 +116,7 @@ export function PolicyFormDialog({ open, onOpenChange, policy, onSubmit, pending
   const form = useForm<PolicyForm>({ resolver: zodResolver(policySchema), defaultValues: emptyForm })
   const { register, control, handleSubmit, watch, setValue, reset, formState } = form
   const errors = formState.errors
+  const guard = useDiscardGuard(() => onOpenChange(false), policy !== null)
 
   useEffect(() => {
     if (open) reset(policy ? fromPolicy(policy) : emptyForm)
@@ -173,7 +175,7 @@ export function PolicyFormDialog({ open, onOpenChange, policy, onSubmit, pending
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="sm:max-w-xl" {...guard.contentProps}>
         <DialogHeader>
           <DialogTitle>{policy ? '접근 정책 수정' : '새 접근 정책'}</DialogTitle>
           <DialogDescription>누가 어떤 에이전트로 어떤 대상 서버에 접근할 수 있는지 정합니다.</DialogDescription>
@@ -263,6 +265,7 @@ export function PolicyFormDialog({ open, onOpenChange, policy, onSubmit, pending
           </Button>
         </DialogFooter>
       </DialogContent>
+      {guard.confirm}
     </Dialog>
   )
 }

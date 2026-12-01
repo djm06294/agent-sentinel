@@ -1,6 +1,8 @@
 /** 관리 화면 폼 검증 (백엔드 admin_api/schemas.py 규칙과 맞춤) */
 import { z } from 'zod'
 
+import { AGENT_KINDS, labelOf } from '@/lib/api'
+
 const identifier = z
   .string()
   .trim()
@@ -25,10 +27,13 @@ export const userSchema = z.object({
 })
 export type UserForm = z.input<typeof userSchema>
 
-export const agentSchema = z.object({
-  id: z.string().min(1, '에이전트 종류를 선택하세요.'),
-  name,
-})
+// 표시 이름을 비우면 고른 에이전트 종류 이름으로 저장
+export const agentSchema = z
+  .object({
+    id: z.string().min(1, '에이전트 종류를 선택하세요.'),
+    name: z.string().trim().max(100, '100자 이내로 입력하세요.'),
+  })
+  .transform((v) => ({ ...v, name: v.name || labelOf(AGENT_KINDS, v.id) }))
 export type AgentForm = z.input<typeof agentSchema>
 
 export const serverSchema = z.object({
