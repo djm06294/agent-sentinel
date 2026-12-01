@@ -1,0 +1,30 @@
+# 데모 서버용 추가 설정. 저장소 루트에서 compose.yaml과 함께 쓴다:
+#   docker compose -f compose.yaml -f deploy/compose.deploy.yaml up -d --build
+# DB·API 포트는 compose.yaml대로 서버 내부(127.0.0.1)에만 열리고, 외부에는 web(80/443)만 열린다.
+services:
+  web:
+    build:
+      # 여러 Compose 파일을 겹쳐 쓰면 경로는 첫 파일(루트 compose.yaml) 기준
+      context: .
+      dockerfile: deploy/web.Dockerfile
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Set SITE_ADDRESS in .env}
+      BASIC_AUTH_USER: ${BASIC_AUTH_USER:?Set BASIC_AUTH_USER in .env}
+      BASIC_AUTH_HASH: ${BASIC_AUTH_HASH:?Set BASIC_AUTH_HASH in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      # 발급받은 HTTPS 인증서 보관 (재시작해도 다시 발급받지 않게)
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      admin-api:
+        condition: service_healthy
+      log-api:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  caddy-data:
+  caddy-config:
