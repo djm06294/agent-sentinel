@@ -79,13 +79,49 @@ docker compose -f compose.yaml -f deploy/compose.deploy.yaml ps
 
 ## 6. 업데이트 (main에 새 코드가 병합된 뒤)
 
+7단계 자동 배포를 설정했다면 병합만 하면 된다. 직접 갱신할 때는 서버에서:
+
 ```bash
-cd agent-sentinel
-git pull
-docker compose -f compose.yaml -f deploy/compose.deploy.yaml up -d --build
+~/agent-sentinel/deploy/update.sh
 ```
 
+`update.sh`는 main을 받아(`git merge --ff-only`) 다시 빌드·실행하고, 모든 서비스가 `running`(DB·API는 `healthy`)이 될 때까지 기다린다. 서버에서 파일을 직접 고쳐 main과 갈라졌으면 멈추므로, 코드는 항상 PR로 바꾼다.
+
 DB 데이터는 Docker 볼륨(`log-data`, `control-data`)에 남는다. 마이그레이션은 API가 시작할 때 자동으로 적용된다 (마이그레이션에 따라 데이터가 바뀔 수 있으니 PR 설명을 확인한다).
+
+## 7. 자동 배포 (GitHub Actions, 처음 한 번)
+
+main에 병합되면 [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml)이 배포용 SSH 키로 서버에 접속해 `deploy/update.sh`를 실행한다. 문서만 바뀐 병합(`docs/`, `*.md`)은 배포하지 않는다. 결과는 저장소 **Actions** 탭에서 보고, 같은 화면의 **Run workflow**로 수동 실행할 수도 있다.
+
+배포용 키는 `authorized_keys`의 `command=`로 **`update.sh`만 실행하도록 제한**한다. 키가 새어도 서버 셸을 얻을 수 없다.
+
+**서버에서** (Connect using SSH):
+
+```bash
+cd ~/agent-sentinel && git pull   # update.sh를 처음 받는다
+
+# 배포 전용 키 만들기 (비밀번호 없음)
+ssh-keygen -t ed25519 -N "" -C "github-actions-deploy" -f ~/deploy_key
+echo "command=\"$HOME/agent-sentinel/deploy/update.sh\",restrict $(cat ~/deploy_key.pub)" >> ~/.ssh/authorized_keys
+
+# GitHub Secret에 넣을 값 출력
+cat ~/deploy_key                                                                 # → DEPLOY_SSH_KEY
+echo "$(curl -s https://checkip.amazonaws.com) $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"   # → DEPLOY_KNOWN_HOSTS
+```
+
+**GitHub에서** 저장소 → **Settings → Secrets and variables → Actions → New repository secret**:
+
+| 이름 | 값 |
+|---|---|
+| `DEPLOY_HOST` | 고정 IP (예: `3.35.12.34`) |
+| `DEPLOY_USER` | `ubuntu` |
+| `DEPLOY_SSH_KEY` | `cat ~/deploy_key` 출력 전체 (`-----BEGIN`부터 `-----END ... KEY-----`까지) |
+| `DEPLOY_KNOWN_HOSTS` | 위 `echo` 출력 한 줄 (`IP ssh-ed25519 AAAA...`) |
+
+등록한 뒤 **서버에서 개인 키를 지운다**: `rm ~/deploy_key ~/deploy_key.pub`. Actions 탭 → **Deploy demo server → Run workflow**로 한 번 실행해 확인한다.
+
+- 배포가 실패해도(빌드 오류 등) 이전 컨테이너가 계속 떠 있는 경우가 많다. Actions 로그를 확인한다.
+- 키를 폐기하려면 `~/.ssh/authorized_keys`에서 `github-actions-deploy` 줄을 지운다.
 
 ## 운영 메모
 
@@ -93,7 +129,7 @@ DB 데이터는 Docker 볼륨(`log-data`, `control-data`)에 남는다. 마이�
 |---|---|
 | 로그 보기 | `docker compose -f compose.yaml -f deploy/compose.deploy.yaml logs -f web admin-api` |
 | 멈추기 (데이터 유지) | `docker compose -f compose.yaml -f deploy/compose.deploy.yaml stop` |
-| 웹 비밀번호 변경 | `.env`의 `BASIC_AUTH_HASH`를 4단계 방식으로 바꾼 뒤 5단계 실행 |
+| 웹 비밀번호 변경 | `.env`에서 `BASIC_AUTH_HASH` 줄을 지우고 4단계 방식으로 다시 넣은 뒤 `docker compose -f compose.yaml -f deploy/compose.deploy.yaml up -d web` |
 | 관리 DB 백업 | `docker compose exec control-db pg_dump -U sentinel_admin control_db > control_backup.sql` |
 
 - `docker compose down -v`는 **DB 데이터를 지운다.** 데모 데이터를 초기화할 때만 쓴다.
