@@ -1,0 +1,32 @@
+# 데모 서버 웹 입구: HTTPS 자동 발급 + 아이디·비밀번호 + API 프록시 + 관리자 콘솔 정적 파일.
+# 값은 .env의 SITE_ADDRESS, BASIC_AUTH_USER, BASIC_AUTH_HASH (deploy/README.md 참고).
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# 아직 앱 로그인(T-03)이 없으므로 모든 경로를 웹 서버에서 막는다
+	basic_auth {
+		{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# 개발 서버(vite.config.ts) 프록시와 같은 규칙: 먼저 적은 경로가 먼저 맞는다
+	handle /api/v1/* {
+		reverse_proxy log-api:8000
+	}
+	handle /api/* {
+		reverse_proxy admin-api:8001
+	}
+	handle {
+		root * /srv
+		# React Router 주소(/policies 등)는 index.html로 돌려준다
+		try_files {path} /index.html
+		file_server
+	}
+}

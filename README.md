@@ -11,6 +11,7 @@ AI 에이전트(Claude Code)가 DB에 보내는 명령을 MCP Gateway가 중계�
 | `app/detector/` | 2계층 이상탐지기 (Compose `log-detector`) | [ANOMALY_DETECTION](docs/ANOMALY_DETECTION.md) |
 | `admin-backend/` | 관리자 API(:8001): 사용자·에이전트·대상 서버·접근 정책, 정책 확인 | [README](admin-backend/README.md) |
 | `admin-frontend/` | 관리자 콘솔(:5173) | [README](admin-frontend/README.md) |
+| `deploy/` | 데모 서버 배포 (Lightsail + Caddy HTTPS·접근 제한) | [README](deploy/README.md) |
 
 ## 실행
 
@@ -27,6 +28,7 @@ Invoke-RestMethod http://localhost:8000/ready
 - `.env`의 비밀번호를 바꿔도 이미 만든 volume의 DB 계정 비밀번호는 바뀌지 않는다.
 
 로컬 Python 실행과 테스트는 [TEST_GUIDE](docs/TEST_GUIDE.md)를 따른다.
+계속 켜 두는 데모 서버 배포는 [deploy/README](deploy/README.md)를 따른다.
 
 ## 지켜야 할 것
 
