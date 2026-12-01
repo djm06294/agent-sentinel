@@ -6,8 +6,7 @@ admin_account(관리자 로그인, T-03)는 인증 작업 때 추가한다.
 import uuid
 from datetime import datetime
 
-from sqlalchemy import (Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, Uuid,
-                        func, true)
+from sqlalchemy import JSON, Boolean, CheckConstraint, DateTime, Integer, String, Text, Uuid, func, true
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -26,19 +25,11 @@ class AgentUser(Timestamps, Base):
     __tablename__ = 'agent_user'
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
+    email: Mapped[str | None] = mapped_column(String(254))
     department: Mapped[str | None] = mapped_column(String(100))
-    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
-
-
-class Agent(Timestamps, Base):
-    """에이전트 프로그램. id가 행동 로그의 agent_id와 같은 값이다."""
-    __tablename__ = 'agent'
-    __table_args__ = (CheckConstraint("type IN ('claude_code')", name='ck_agent_type'),)
-    id: Mapped[str] = mapped_column(String(128), primary_key=True)
-    name: Mapped[str] = mapped_column(String(100), nullable=False)
-    type: Mapped[str] = mapped_column(String(32), nullable=False, default='claude_code')
-    owner_user_id: Mapped[str] = mapped_column(ForeignKey('agent_user.id'), nullable=False, index=True)
-    # TODO(B-03 토큰 발급): opaque token의 해시만 저장. 발급 API는 인증 작업 때 추가.
+    # 이 사용자가 쓸 수 있는 에이전트 종류(agent.id) 목록. 목록에 없는 에이전트로 오면 정책과 상관없이 차단.
+    agent_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    # TODO(T-03 토큰 발급): opaque token의 해시만 저장. 발급·폐기 API는 인증 작업 때 추가.
     token_hash: Mapped[str | None] = mapped_column(String(128))
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
 
@@ -47,40 +38,51 @@ class Agent(Timestamps, Base):
         return self.token_hash is not None
 
 
-class TargetServer(Timestamps, Base):
-    """에이전트가 접속하는 대상 DB 서버."""
-    __tablename__ = 'target_server'
-    __table_args__ = (CheckConstraint('port BETWEEN 1 AND 65535', name='ck_server_port'),)
+class Agent(Timestamps, Base):
+    """에이전트 종류 (Claude Code, Cursor 등). id가 행동 로그의 agent_id와 같은 값이다.
+
+    비활성이면 그 종류로 온 요청을 모두 차단한다 (Gateway를 거치는 요청만 해당).
+    """
+    __tablename__ = 'agent'
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
-    host: Mapped[str] = mapped_column(String(255), nullable=False)
-    port: Mapped[int] = mapped_column(Integer, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
+
+
+class TargetServer(Timestamps, Base):
+    """에이전트가 접근하는 대상 DB와 그 DB에 연결하는 MCP. 접속 정보(주소·비밀번호)는 Gateway 설정에 둔다."""
+    __tablename__ = 'target_server'
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    db_type: Mapped[str] = mapped_column(String(16), nullable=False, default='POSTGRESQL')
+    mcp_type: Mapped[str] = mapped_column(String(16), nullable=False, default='DBHUB')
+    # Gateway가 server_id 없이 보내면 이 DB 이름으로 서버를 찾는다
     database: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
 
 
 class AccessPolicy(Timestamps, Base):
-    """주체(사용자 또는 에이전트) × 대상 서버 → 허용/차단."""
+    """(사용자·부서) × 에이전트 × 대상 서버 → 허용/차단.
+
+    all_*가 참이면 그 항목은 "전체", 거짓이면 목록에 든 것만 해당한다.
+    목록은 JSON 배열로 두고 존재 여부는 API에서 검사한다 (사용자·에이전트·서버는 삭제 대신 비활성화).
+    """
     __tablename__ = 'access_policy'
     __table_args__ = (
-        CheckConstraint("subject_type IN ('USER', 'AGENT')", name='ck_policy_subject_type'),
-        # TODO(Q1 권한 단위): SCHEMA/TABLE 단위는 확정 후 추가. 지금은 DATABASE만.
-        CheckConstraint("scope_type IN ('DATABASE')", name='ck_policy_scope_type'),
         CheckConstraint("effect IN ('ALLOW', 'DENY')", name='ck_policy_effect'),
         CheckConstraint('priority BETWEEN 0 AND 10000', name='ck_policy_priority'),
-        Index('ix_policy_subject', 'subject_type', 'subject_id'),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
-    subject_type: Mapped[str] = mapped_column(String(16), nullable=False)
-    # USER면 agent_user.id, AGENT면 agent.id (대상 테이블이 달라 FK 대신 API에서 존재 여부 검사)
-    subject_id: Mapped[str] = mapped_column(String(128), nullable=False)
-    target_server_id: Mapped[str] = mapped_column(ForeignKey('target_server.id'), nullable=False, index=True)
-    scope_type: Mapped[str] = mapped_column(String(16), nullable=False, default='DATABASE')
-    # NULL이면 서버 전체, 값이 있으면 그 데이터베이스에만 적용
-    scope_value: Mapped[str | None] = mapped_column(String(128))
     effect: Mapped[str] = mapped_column(String(8), nullable=False)
-    # 숫자가 작을수록 먼저 본다. 결과(DENY 우선)는 바꾸지 않고, 어느 정책이 적용됐는지 고를 때만 쓴다.
+    # 숫자가 작을수록 먼저 본다. 맞는 정책 중 가장 작은 숫자의 정책이 결과를 정한다.
     priority: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
+    all_users: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    user_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    departments: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    all_agents: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    agent_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    all_servers: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    server_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
     description: Mapped[str | None] = mapped_column(Text)

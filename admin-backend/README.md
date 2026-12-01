@@ -17,32 +17,40 @@ Swagger: http://localhost:8001/docs
 
 | ID | Method · Path | 용도 |
 |---|---|---|
-| B-02 | `GET/POST /api/agent-users`, `GET/PATCH /api/agent-users/{id}` | 사용자 관리 |
-| B-03 | `GET/POST /api/agents`, `GET/PATCH /api/agents/{id}` | 에이전트 관리 (토큰 발급은 TODO) |
+| B-02 | `GET/POST /api/agent-users`, `GET/PATCH /api/agent-users/{id}`, `GET /api/departments` | 사용자 관리, 부서 목록 |
+| B-03 | `GET/POST /api/agents`, `GET/PATCH /api/agents/{id}` | 에이전트 종류 관리 |
 | B-04 | `GET/POST /api/servers`, `GET/PATCH /api/servers/{id}` | 대상 서버 관리 |
 | B-05 | `GET/POST /api/policies`, `GET/PATCH/DELETE /api/policies/{id}` | 접근 정책 관리 |
 | B-06 | `POST /api/policy/check` | 정책 확인 (Gateway 전용) |
 | - | `GET /health`, `GET /ready` | 상태 확인 |
 
 - 사용자·에이전트·서버는 삭제 대신 `is_active: false`로 비활성화합니다.
-- 사용자 `id`·에이전트 `id`는 행동 로그의 `user_id`·`agent_id`와 같은 값을 씁니다 (Gateway의 `GATEWAY_USER_ID`, `GATEWAY_AGENT_ID`).
 - 오류 응답: `{"error": {"code": "...", "message": "...", "fields": [{"loc": ["id"], "msg": "..."}]}}`
-  - `validation_error`(422), `invalid_reference`(422, 없는 사용자·서버를 가리킴), `already_exists`(409), `not_found`(404)
+  - `validation_error`(422), `invalid_reference`(422, 없는 사용자·에이전트·서버·부서를 가리킴), `already_exists`(409), `not_found`(404)
+
+### 관리 항목
+
+| 항목 | 필드 | 설명 |
+|---|---|---|
+| 사용자 | `id`, `name`, `email`, `department`, `agent_ids`, `is_active`, `has_token` | `id`는 행동 로그의 `user_id`(Gateway `GATEWAY_USER_ID`). `agent_ids`는 이 사용자가 쓸 수 있는 에이전트 종류. 토큰 발급·폐기는 T-03 |
+| 에이전트 | `id`(`claude_code`·`cursor`·`codex` 중 하나), `name`, `is_active` | 사람별이 아닌 **종류** 단위. `id`는 행동 로그의 `agent_id`이며 Gateway가 MCP `clientInfo`로 알아냄 |
+| 대상 서버 | `id`, `name`, `db_type`(`POSTGRESQL` 등), `mcp_type`(`DBHUB`), `database` | 접속 주소·비밀번호는 Gateway 설정에 두고 여기서는 보관하지 않음. `database`로 Gateway 요청과 서버를 맞춤 |
+| 접근 정책 | `name`, `effect`, `priority`, `all_users`·`user_ids`·`departments`, `all_agents`·`agent_ids`, `all_servers`·`server_ids`, `is_active`, `description` | (사용자·부서) × 에이전트 × 대상 서버 → 허용/차단. `all_*`가 참이면 "전체"이고 목록은 비움. 전체가 아니면 하나 이상 골라야 함 |
 
 ### 정책 판단 규칙
 
 1. 사용자·에이전트·대상 서버가 없거나 비활성이면 **DENY** (`UNKNOWN_*`, `*_INACTIVE`)
-2. 해당 사용자 **또는** 에이전트를 주체로 하는 활성 정책 중, 대상 서버가 맞고 `scope_value`가 비었거나 요청 DB와 같은 것만 봄
-3. 하나라도 DENY면 **DENY** (`POLICY_DENY`), ALLOW만 있으면 **ALLOW**
-4. 맞는 정책이 없으면 **기본 DENY** (`NO_MATCHING_POLICY`)
+2. 사용자의 `agent_ids`에 없는 에이전트로 오면 **DENY** (`AGENT_NOT_ASSIGNED`)
+3. 활성 정책 중 사용자(또는 그 부서)·에이전트·대상 서버가 모두 맞는 것만 봄 ("전체"는 항상 맞음)
+4. 그중 **`priority` 숫자가 가장 작은 정책**이 결과를 정함 (`POLICY_DENY` 또는 ALLOW). 같은 숫자에 허용·차단이 섞이면 **DENY**
+5. 맞는 정책이 없으면 **기본 DENY** (`NO_MATCHING_POLICY`)
 
-`priority`(작을수록 먼저)는 결과를 바꾸지 않고, 응답의 `policy_id`로 어떤 정책을 보여줄지 고를 때만 씁니다.
-권한 단위는 미결(Q1)이라 `scope_type`은 `DATABASE`만 받습니다.
+지금은 서버 단위 전체 허용·차단만 판단합니다. 동작(조회/추가/수정/삭제)과 스키마·테이블 범위는 SQL 분석을 붙일 때 추가합니다.
 
 ```json
 // POST /api/policy/check
-{ "user_id": "local-user", "agent_id": "dbhub-agent", "database": "mydb",
-  "session_id": "...", "tool_name": "execute_sql", "action": "SELECT", "tables": ["customers"] }
+{ "user_id": "local-user", "agent_id": "claude_code", "database": "mydb",
+  "session_id": "...", "tool_name": "execute_sql" }
 // 200
 { "decision": "ALLOW", "policy_id": "6f1c2c1e-...", "reason": null }
 ```
@@ -87,6 +95,6 @@ $env:ADMIN_DB_PASSWORD = "<.env의 비밀번호>"   # ADMIN_DB_PORT 기본값 54
 ## TODO
 
 - T-03 관리자 로그인(B-01)과 API 인증, `policy/check` 전용 토큰
-- B-03 에이전트 토큰 발급 (해시만 저장)
-- B-07 로그 조회, B-08 통계, B-09/B-10 탐지·알림 (서영님 스펙 확정 후)
-- Q1 권한 단위 확정 시 SCHEMA/TABLE 정책
+- 사용자 토큰 발급·폐기 (해시만 저장, T-03과 함께)
+- B-07 로그 조회, B-08 통계
+- 권한 고도화: 동작(조회/추가/수정/삭제)·스키마·테이블 단위 정책 (Gateway SQL 분석 필요)

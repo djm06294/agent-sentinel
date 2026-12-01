@@ -117,6 +117,11 @@ export class BehaviorLogger {
       }
     }, 1000).unref();
   }
+  /** initialize에서 에이전트 종류를 알아낸 뒤 호출. 이후 기록하는 이벤트의 agent_id가 바뀐다. */
+  setAgent(agent: string): void {
+    if (!/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/.test(agent)) throw new Error('Invalid gateway identity');
+    this.agent = agent;
+  }
   observe(direction: 'client_to_server' | 'server_to_client', line: string): void {
     let msg: Message;
     try { msg = JSON.parse(line); } catch { return; }

@@ -10,6 +10,8 @@ export const keys = {
   servers: ['servers'] as const,
   policies: ['policies'] as const,
   alerts: ['alerts'] as const,
+  // 부서 목록은 사용자에서 나오므로 사용자 키 아래에 두어 사용자 저장 시 함께 갱신
+  departments: ['agent-users', 'departments'] as const,
 }
 
 /** 탐지 주기(30초)마다 새 알림을 확인한다 */
@@ -33,6 +35,7 @@ export const useAlert = (id: string | null) =>
 export const useUsers = () => useQuery({ queryKey: keys.users, queryFn: api.users.list })
 export const useAgents = () => useQuery({ queryKey: keys.agents, queryFn: api.agents.list })
 export const useServers = () => useQuery({ queryKey: keys.servers, queryFn: api.servers.list })
+export const useDepartments = () => useQuery({ queryKey: keys.departments, queryFn: api.departments })
 export const usePolicies = () => useQuery({ queryKey: keys.policies, queryFn: api.policies.list })
 
 /** 저장 후 목록 갱신 + 결과 알림을 묶은 mutation */

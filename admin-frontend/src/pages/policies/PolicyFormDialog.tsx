@@ -1,9 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect } from 'react'
-import { Controller, useForm } from 'react-hook-form'
+import { Controller, useForm, type Path } from 'react-hook-form'
 import { z } from 'zod'
 
 import { FieldError } from '@/components/common'
+import { useDiscardGuard } from '@/components/DiscardGuard'
+import { MultiSelect, type MultiOption } from '@/components/MultiSelect'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -15,43 +17,54 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import type { Policy, PolicyInput } from '@/lib/api'
-import { useAgents, useServers, useUsers } from '@/lib/queries'
+import { useAgents, useDepartments, useServers, useUsers } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
-// 백엔드 Identifier 규칙과 동일
-const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9_.:/-]*$/
-const ALL_DATABASES = '__all__'
+// 사용자 칸은 사용자와 부서를 한 드롭다운에서 고르므로 값 앞에 구분자를 붙인다
+const USER = 'user:'
+const DEPT = 'dept:'
 
-export const policySchema = z.object({
-  name: z.string().trim().min(1, '정책 이름을 입력하세요.').max(100, '100자 이내로 입력하세요.'),
-  effect: z.enum(['ALLOW', 'DENY']),
-  subject_type: z.enum(['USER', 'AGENT']),
-  subject_id: z.string().min(1, '적용할 사용자 또는 에이전트를 선택하세요.'),
-  target_server_id: z.string().min(1, '대상 서버를 선택하세요.'),
-  scope_value: z.string(),
-  priority: z
-    .number({ invalid_type_error: '숫자를 입력하세요.' })
-    .int('정수를 입력하세요.')
-    .min(0, '0 이상이어야 합니다.')
-    .max(10000, '10000 이하여야 합니다.'),
-  is_active: z.boolean(),
-  description: z.string().trim().max(500, '500자 이내로 입력하세요.'),
-}).refine((v) => v.scope_value === ALL_DATABASES || IDENTIFIER.test(v.scope_value), {
-  path: ['scope_value'],
-  message: '데이터베이스 이름 형식이 올바르지 않습니다.',
-})
+const pick = (all: boolean, values: string[]) => all || values.length > 0
+
+export const policySchema = z
+  .object({
+    name: z.string().trim().min(1, '정책 이름을 입력하세요.').max(100, '100자 이내로 입력하세요.'),
+    effect: z.enum(['ALLOW', 'DENY']),
+    all_users: z.boolean(),
+    users: z.array(z.string()),
+    all_agents: z.boolean(),
+    agent_ids: z.array(z.string()),
+    all_servers: z.boolean(),
+    server_ids: z.array(z.string()),
+    priority: z
+      .number({ invalid_type_error: '숫자를 입력하세요.' })
+      .int('정수를 입력하세요.')
+      .min(0, '0 이상이어야 합니다.')
+      .max(10000, '10000 이하여야 합니다.'),
+    is_active: z.boolean(),
+    description: z.string().trim().max(500, '500자 이내로 입력하세요.'),
+  })
+  .refine((v) => pick(v.all_users, v.users), { path: ['users'], message: '사용자·부서를 고르거나 전체를 선택하세요.' })
+  .refine((v) => pick(v.all_agents, v.agent_ids), { path: ['agent_ids'], message: '에이전트를 고르거나 전체를 선택하세요.' })
+  .refine((v) => pick(v.all_servers, v.server_ids), { path: ['server_ids'], message: '대상 서버를 고르거나 전체를 선택하세요.' })
 
 export type PolicyForm = z.infer<typeof policySchema>
 
+const only = (values: string[], prefix: string) =>
+  values.filter((v) => v.startsWith(prefix)).map((v) => v.slice(prefix.length))
+
 export function toPolicyInput(form: PolicyForm): PolicyInput {
+  const { users, ...rest } = form
   return {
-    ...form,
+    ...rest,
     name: form.name.trim(),
-    scope_value: form.scope_value === ALL_DATABASES ? null : form.scope_value,
+    user_ids: form.all_users ? [] : only(users, USER),
+    departments: form.all_users ? [] : only(users, DEPT),
+    agent_ids: form.all_agents ? [] : form.agent_ids,
+    server_ids: form.all_servers ? [] : form.server_ids,
     description: form.description.trim() || null,
   }
 }
@@ -59,10 +72,12 @@ export function toPolicyInput(form: PolicyForm): PolicyInput {
 const emptyForm: PolicyForm = {
   name: '',
   effect: 'ALLOW',
-  subject_type: 'USER',
-  subject_id: '',
-  target_server_id: '',
-  scope_value: ALL_DATABASES,
+  all_users: false,
+  users: [],
+  all_agents: false,
+  agent_ids: [],
+  all_servers: false,
+  server_ids: [],
   priority: 100,
   is_active: true,
   description: '',
@@ -72,10 +87,12 @@ function fromPolicy(policy: Policy): PolicyForm {
   return {
     name: policy.name,
     effect: policy.effect,
-    subject_type: policy.subject_type,
-    subject_id: policy.subject_id,
-    target_server_id: policy.target_server_id,
-    scope_value: policy.scope_value ?? ALL_DATABASES,
+    all_users: policy.all_users,
+    users: [...policy.user_ids.map((id) => USER + id), ...policy.departments.map((d) => DEPT + d)],
+    all_agents: policy.all_agents,
+    agent_ids: policy.agent_ids,
+    all_servers: policy.all_servers,
+    server_ids: policy.server_ids,
     priority: policy.priority,
     is_active: policy.is_active,
     description: policy.description ?? '',
@@ -92,27 +109,30 @@ interface Props {
 
 export function PolicyFormDialog({ open, onOpenChange, policy, onSubmit, pending }: Props) {
   const users = useUsers().data ?? []
+  const departments = useDepartments().data ?? []
   const agents = useAgents().data ?? []
   const servers = useServers().data ?? []
 
   const form = useForm<PolicyForm>({ resolver: zodResolver(policySchema), defaultValues: emptyForm })
   const { register, control, handleSubmit, watch, setValue, reset, formState } = form
   const errors = formState.errors
+  const guard = useDiscardGuard(() => onOpenChange(false), policy !== null)
 
   useEffect(() => {
     if (open) reset(policy ? fromPolicy(policy) : emptyForm)
   }, [open, policy, reset])
 
-  const subjectType = watch('subject_type')
-  const serverId = watch('target_server_id')
-  const effect = watch('effect')
-  const subjects =
-    subjectType === 'USER'
-      ? users.map((u) => ({ id: u.id, label: u.name, active: u.is_active }))
-      : agents.map((a) => ({ id: a.id, label: a.name, active: a.is_active }))
-  const server = servers.find((s) => s.id === serverId)
-  // 서버 기본 DB + (수정 시) 기존 정책에 저장된 DB를 선택지로 보여준다
-  const databases = [...new Set([server?.database, policy?.scope_value].filter((v): v is string => !!v))]
+  const userOptions: MultiOption[] = [
+    ...users.map((u) => ({ value: USER + u.id, label: u.name, hint: u.id, group: '사용자', inactive: !u.is_active })),
+    ...departments.map((d) => ({ value: DEPT + d, label: d, group: '부서' })),
+  ]
+  const agentOptions: MultiOption[] = agents.map((a) => ({ value: a.id, label: a.name, inactive: !a.is_active }))
+  const serverOptions: MultiOption[] = servers.map((s) => ({
+    value: s.id,
+    label: s.name,
+    hint: s.database,
+    inactive: !s.is_active,
+  }))
 
   const submit = handleSubmit(async (values) => {
     try {
@@ -123,18 +143,48 @@ export function PolicyFormDialog({ open, onOpenChange, policy, onSubmit, pending
     }
   })
 
+  // "전체" 스위치와 목록을 함께 다루는 다중 선택 칸
+  const targetField = (
+    label: string,
+    allField: Path<PolicyForm>,
+    listField: 'users' | 'agent_ids' | 'server_ids',
+    options: MultiOption[],
+    allLabel: string,
+  ) => (
+    <div className="grid gap-1.5">
+      <Label htmlFor={listField}>{label}</Label>
+      <Controller
+        control={control}
+        name={listField}
+        render={({ field }) => (
+          <MultiSelect
+            id={listField}
+            options={options}
+            value={field.value}
+            onChange={field.onChange}
+            allLabel={allLabel}
+            all={watch(allField) as boolean}
+            onAllChange={(all) => setValue(allField, all as never, { shouldValidate: formState.isSubmitted })}
+            invalid={!!errors[listField]}
+          />
+        )}
+      />
+      <FieldError message={errors[listField]?.message} />
+    </div>
+  )
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="sm:max-w-xl" {...guard.contentProps}>
         <DialogHeader>
           <DialogTitle>{policy ? '접근 정책 수정' : '새 접근 정책'}</DialogTitle>
-          <DialogDescription>누가(주체) 어떤 대상 서버에 접근할 수 있는지 정합니다.</DialogDescription>
+          <DialogDescription>누가 어떤 에이전트로 어떤 대상 서버에 접근할 수 있는지 정합니다.</DialogDescription>
         </DialogHeader>
 
         <form id="policy-form" onSubmit={submit} className="grid gap-5" noValidate>
           <div className="grid gap-1.5">
             <Label htmlFor="name">정책 이름</Label>
-            <Input id="name" placeholder="예: 주영 업무 DB 허용" {...register('name')} />
+            <Input id="name" placeholder="예: 보안팀 업무 DB 허용" {...register('name')} />
             <FieldError message={errors.name?.message} />
           </div>
 
@@ -167,118 +217,15 @@ export function PolicyFormDialog({ open, onOpenChange, policy, onSubmit, pending
                 </div>
               )}
             />
-            {effect === 'DENY' && (
-              <p className="text-muted-foreground text-xs">차단 정책은 같은 대상에 대한 허용 정책보다 항상 우선합니다.</p>
-            )}
           </div>
 
-          <div className="grid grid-cols-[9rem_1fr] gap-3">
-            <div className="grid gap-1.5">
-              <Label>주체 유형</Label>
-              <Controller
-                control={control}
-                name="subject_type"
-                render={({ field }) => (
-                  <Select
-                    value={field.value}
-                    onValueChange={(v) => {
-                      field.onChange(v)
-                      setValue('subject_id', '')
-                    }}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="USER">사용자</SelectItem>
-                      <SelectItem value="AGENT">에이전트</SelectItem>
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label>{subjectType === 'USER' ? '사용자' : '에이전트'}</Label>
-              <Controller
-                control={control}
-                name="subject_id"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger className="w-full" aria-invalid={!!errors.subject_id}>
-                      <SelectValue placeholder={subjects.length ? '선택하세요' : '먼저 등록해 주세요'} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {subjects.map((s) => (
-                        <SelectItem key={s.id} value={s.id}>
-                          {s.label} <span className="text-muted-foreground font-mono text-xs">{s.id}</span>
-                          {!s.active && <span className="text-muted-foreground text-xs">(비활성)</span>}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-              <FieldError message={errors.subject_id?.message} />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5">
-              <Label>대상 서버</Label>
-              <Controller
-                control={control}
-                name="target_server_id"
-                render={({ field }) => (
-                  <Select
-                    value={field.value}
-                    onValueChange={(v) => {
-                      field.onChange(v)
-                      setValue('scope_value', ALL_DATABASES)
-                    }}
-                  >
-                    <SelectTrigger className="w-full" aria-invalid={!!errors.target_server_id}>
-                      <SelectValue placeholder={servers.length ? '선택하세요' : '먼저 등록해 주세요'} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {servers.map((s) => (
-                        <SelectItem key={s.id} value={s.id}>
-                          {s.name} <span className="text-muted-foreground font-mono text-xs">{s.host}:{s.port}</span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-              <FieldError message={errors.target_server_id?.message} />
-            </div>
-            <div className="grid gap-1.5">
-              <Label>적용 범위 (데이터베이스)</Label>
-              <Controller
-                control={control}
-                name="scope_value"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange} disabled={!server}>
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={ALL_DATABASES}>서버 전체</SelectItem>
-                      {databases.map((db) => (
-                        <SelectItem key={db} value={db}>
-                          <span className="font-mono">{db}</span>
-                        </SelectItem>
-                      ))}
-                      {/* TODO(Q1 권한 단위): 확정되면 SCHEMA/TABLE 단위 선택 추가 */}
-                      <SelectItem value="__schema__" disabled>
-                        스키마·테이블 단위 (준비 중)
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-              <FieldError message={errors.scope_value?.message} />
-            </div>
-          </div>
+          {targetField('사용자 · 부서', 'all_users', 'users', userOptions, '전체 사용자')}
+          {targetField('에이전트', 'all_agents', 'agent_ids', agentOptions, '전체 에이전트')}
+          {targetField('대상 서버', 'all_servers', 'server_ids', serverOptions, '전체 서버')}
+          {/* TODO(권한 고도화): 동작(조회/추가/수정/삭제)과 스키마·테이블 범위는 SQL 분석을 붙일 때 추가 */}
+          <p className="text-muted-foreground -mt-2 text-xs">
+            지금은 서버 단위 전체 허용·차단만 지원합니다. 동작·테이블 단위는 준비 중입니다.
+          </p>
 
           <div className="grid grid-cols-[9rem_1fr] items-start gap-3">
             <div className="grid gap-1.5">
@@ -287,7 +234,7 @@ export function PolicyFormDialog({ open, onOpenChange, policy, onSubmit, pending
               <FieldError message={errors.priority?.message} />
             </div>
             <p className="text-muted-foreground pt-7 text-xs leading-relaxed">
-              숫자가 작을수록 먼저 표시됩니다. 허용·차단 결과는 바꾸지 않고, 여러 정책이 겹칠 때 어느 정책이 적용됐는지 고를 때만 씁니다.
+              여러 정책이 겹치면 숫자가 가장 작은 정책의 결과를 따릅니다. 같은 숫자에 허용과 차단이 함께 있으면 차단합니다.
             </p>
           </div>
 
@@ -318,6 +265,7 @@ export function PolicyFormDialog({ open, onOpenChange, policy, onSubmit, pending
           </Button>
         </DialogFooter>
       </DialogContent>
+      {guard.confirm}
     </Dialog>
   )
 }

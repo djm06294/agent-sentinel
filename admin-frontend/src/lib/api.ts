@@ -1,6 +1,5 @@
 /** 관리자 백엔드(admin-backend) API 클라이언트. 형식은 docs/specs/11_관리자백엔드.md 5절. */
 
-export type SubjectType = 'USER' | 'AGENT'
 export type Effect = 'ALLOW' | 'DENY'
 
 interface Timestamps {
@@ -11,45 +10,70 @@ interface Timestamps {
 export interface AgentUser extends Timestamps {
   id: string
   name: string
+  email: string | null
   department: string | null
-  is_active: boolean
-}
-
-export interface Agent extends Timestamps {
-  id: string
-  name: string
-  type: 'claude_code'
-  owner_user_id: string
+  /** 이 사용자가 쓸 수 있는 에이전트 종류. 목록에 없는 에이전트로 오면 차단 */
+  agent_ids: string[]
   is_active: boolean
   has_token: boolean
 }
 
+/** 에이전트 종류. 백엔드 AgentKind, Gateway의 clientInfo 인식 결과와 같은 값 */
+export const AGENT_KINDS = [
+  { value: 'claude_code', label: 'Claude Code' },
+  { value: 'cursor', label: 'Cursor' },
+  { value: 'codex', label: 'Codex' },
+] as const
+
+export interface Agent extends Timestamps {
+  id: string
+  name: string
+  is_active: boolean
+}
+
+export const DB_TYPES = [
+  { value: 'POSTGRESQL', label: 'PostgreSQL' },
+  { value: 'MYSQL', label: 'MySQL' },
+  { value: 'MARIADB', label: 'MariaDB' },
+  { value: 'SQLSERVER', label: 'SQL Server' },
+  { value: 'SQLITE', label: 'SQLite' },
+  { value: 'ORACLE', label: 'Oracle' },
+] as const
+
+export const MCP_TYPES = [{ value: 'DBHUB', label: 'DBHub' }] as const
+
+export const labelOf = (list: readonly { value: string; label: string }[], value: string) =>
+  list.find((o) => o.value === value)?.label ?? value
+
 export interface Server extends Timestamps {
   id: string
   name: string
-  host: string
-  port: number
+  db_type: string
+  mcp_type: string
   database: string
   is_active: boolean
 }
 
+/** (사용자·부서) × 에이전트 × 대상 서버 → 허용/차단. all_*가 true면 "전체"이고 목록은 비어 있다 */
 export interface Policy extends Timestamps {
   id: string
   name: string
-  subject_type: SubjectType
-  subject_id: string
-  target_server_id: string
-  scope_type: 'DATABASE'
-  scope_value: string | null
   effect: Effect
   priority: number
+  all_users: boolean
+  user_ids: string[]
+  departments: string[]
+  all_agents: boolean
+  agent_ids: string[]
+  all_servers: boolean
+  server_ids: string[]
   is_active: boolean
   description: string | null
 }
 
-export type PolicyInput = Omit<Policy, 'id' | 'scope_type' | keyof Timestamps>
-export type AgentUserInput = Omit<AgentUser, keyof Timestamps>
-export type AgentInput = Omit<Agent, 'type' | 'has_token' | keyof Timestamps>
+export type PolicyInput = Omit<Policy, 'id' | keyof Timestamps>
+export type AgentUserInput = Omit<AgentUser, 'has_token' | keyof Timestamps>
+export type AgentInput = Omit<Agent, keyof Timestamps>
 export type ServerInput = Omit<Server, keyof Timestamps>
 
 /** 백엔드 오류 응답 {"error": {code, message, fields}} */
@@ -96,6 +120,7 @@ export const api = {
   users: resource<AgentUser, AgentUserInput>('/agent-users'),
   agents: resource<Agent, AgentInput>('/agents'),
   servers: resource<Server, ServerInput>('/servers'),
+  departments: () => request<string[]>('GET', '/departments'),
   policies: {
     ...resource<Policy, PolicyInput>('/policies'),
     remove: (id: string) => request<void>('DELETE', `/policies/${encodeURIComponent(id)}`),

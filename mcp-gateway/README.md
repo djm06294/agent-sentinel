@@ -125,7 +125,8 @@ Claude Code ──tools/call──▶ Gateway ──policy/check──▶ Admin 
 
 | 필드 | 값 |
 |---|---|
-| `user_id` / `agent_id` | `GATEWAY_USER_ID` / `GATEWAY_AGENT_ID` (기본 `local-user` / `dbhub-agent`). 관리자 화면에 같은 ID로 등록해야 합니다 |
+| `user_id` | `GATEWAY_USER_ID` (기본 `local-user`). 관리자 화면에 같은 ID로 등록해야 합니다 |
+| `agent_id` | 에이전트 종류. MCP `initialize`의 `clientInfo.name`으로 알아냅니다 (`claude`→`claude_code`, `cursor`→`cursor`, `codex`→`codex`, 그 외 `unknown_agent`). `GATEWAY_AGENT_ID`를 지정하면 그 값으로 고정합니다. 관리자 화면에 그 종류를 등록하고 사용자에게 연결해야 합니다 |
 | `database` | `GATEWAY_DATABASE` → 없으면 `--dsn`(또는 `DSN` 환경변수)의 DB 이름 → `--demo`면 `dbhub_demo` |
 | `server_id` | `GATEWAY_SERVER_ID` (선택). 없으면 백엔드가 `database` 이름으로 대상 서버를 찾습니다 |
 | `session_id`, `tool_name` | Gateway 세션 ID, 호출한 도구 이름 |
@@ -143,8 +144,9 @@ Claude Code 등록 예시 (정책 확인 켜기)
 ```bash
 claude mcp add agent-sentinel-gateway \
   -e GATEWAY_POLICY_API_URL=http://127.0.0.1:8001/api/policy/check \
-  -e GATEWAY_USER_ID=local-user -e GATEWAY_AGENT_ID=dbhub-agent \
+  -e GATEWAY_USER_ID=local-user \
   -- node C:/path/to/agent-sentinel/mcp-gateway/dist/index.js --transport stdio --dsn "postgres://user:password@localhost:5433/mydb?sslmode=disable"
 ```
 
 > 아직 Gateway ↔ 정책 API 사이 인증이 없습니다 (관리자 백엔드 T-03 예정). 두 서비스 모두 127.0.0.1에서만 쓰세요.
+> `clientInfo`는 클라이언트가 스스로 밝히는 값이라 위조할 수 있습니다. 에이전트 종류 구분은 인증이 아니라 분류 용도입니다.

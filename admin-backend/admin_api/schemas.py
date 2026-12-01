@@ -9,15 +9,15 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 Identifier = Annotated[str, StringConstraints(min_length=1, max_length=128,
                                              pattern=r'^[A-Za-z0-9][A-Za-z0-9_.:/-]*$')]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-Host = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255,
-                                       pattern=r'^[A-Za-z0-9.:\-\[\]]+$')]
-Port = Annotated[int, Field(ge=1, le=65535)]
 Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
+Email = Annotated[str, StringConstraints(strip_whitespace=True, max_length=254,
+                                        pattern=r'^[^@\s]+@[^@\s]+\.[^@\s]+$')]
 
-SubjectType = Literal['USER', 'AGENT']
 Effect = Literal['ALLOW', 'DENY']
-ScopeType = Literal['DATABASE']  # TODO(Q1 권한 단위): SCHEMA/TABLE은 확정 후 추가
-AgentType = Literal['claude_code']
+# 에이전트 종류. Gateway가 MCP clientInfo로 알아낸 값과 같아야 한다 (mcp-gateway/src/agent-kind.ts).
+AgentKind = Literal['claude_code', 'cursor', 'codex']
+DbType = Literal['POSTGRESQL', 'MYSQL', 'MARIADB', 'SQLSERVER', 'SQLITE', 'ORACLE']
+McpType = Literal['DBHUB']
 
 
 class Input(BaseModel):
@@ -49,64 +49,65 @@ class Output(BaseModel):
 class AgentUserCreate(Input):
     id: Identifier
     name: Name
+    email: Email | None = None
     department: Name | None = None
+    agent_ids: list[Identifier] = []
     is_active: bool = True
 
 
 class AgentUserUpdate(Patch):
-    non_nullable = frozenset({'name', 'is_active'})
+    non_nullable = frozenset({'name', 'agent_ids', 'is_active'})
     name: Name | None = None
+    email: Email | None = None
     department: Name | None = None
+    agent_ids: list[Identifier] | None = None
     is_active: bool | None = None
 
 
 class AgentUserRead(Output):
     id: str
     name: str
+    email: str | None
     department: str | None
+    agent_ids: list[str]
     is_active: bool
+    has_token: bool
 
 
-# ── 에이전트 (B-03) ───────────────────────────────────────
+# ── 에이전트 종류 (B-03) ──────────────────────────────────
 class AgentCreate(Input):
-    id: Identifier
+    id: AgentKind
     name: Name
-    type: AgentType = 'claude_code'
-    owner_user_id: Identifier
     is_active: bool = True
 
 
 class AgentUpdate(Patch):
-    non_nullable = frozenset({'name', 'owner_user_id', 'is_active'})
+    non_nullable = frozenset({'name', 'is_active'})
     name: Name | None = None
-    owner_user_id: Identifier | None = None
     is_active: bool | None = None
 
 
 class AgentRead(Output):
     id: str
     name: str
-    type: str
-    owner_user_id: str
     is_active: bool
-    has_token: bool
 
 
 # ── 대상 서버 (B-04) ──────────────────────────────────────
 class ServerCreate(Input):
     id: Identifier
     name: Name
-    host: Host
-    port: Port = 5432
+    db_type: DbType = 'POSTGRESQL'
+    mcp_type: McpType = 'DBHUB'
     database: Identifier
     is_active: bool = True
 
 
 class ServerUpdate(Patch):
-    non_nullable = frozenset({'name', 'host', 'port', 'database', 'is_active'})
+    non_nullable = frozenset({'name', 'db_type', 'mcp_type', 'database', 'is_active'})
     name: Name | None = None
-    host: Host | None = None
-    port: Port | None = None
+    db_type: DbType | None = None
+    mcp_type: McpType | None = None
     database: Identifier | None = None
     is_active: bool | None = None
 
@@ -114,37 +115,47 @@ class ServerUpdate(Patch):
 class ServerRead(Output):
     id: str
     name: str
-    host: str
-    port: int
+    db_type: str
+    mcp_type: str
     database: str
     is_active: bool
 
 
 # ── 접근 정책 (B-05) ──────────────────────────────────────
+# TODO(권한 고도화): 동작(조회/추가/수정/삭제)과 스키마·테이블 범위는 SQL 분석을 붙일 때 추가
+Priority = Annotated[int, Field(ge=0, le=10000)]
+# 정책 대상 필드. "전체"가 아니면 목록이 하나 이상 있어야 한다 (routes에서 합친 결과로 검사).
+POLICY_TARGET_FIELDS = ('all_users', 'user_ids', 'departments', 'all_agents', 'agent_ids',
+                        'all_servers', 'server_ids')
+
+
 class PolicyCreate(Input):
     name: Name
-    subject_type: SubjectType
-    subject_id: Identifier
-    target_server_id: Identifier
-    scope_type: ScopeType = 'DATABASE'
-    scope_value: Identifier | None = None
     effect: Effect
-    priority: Annotated[int, Field(ge=0, le=10000)] = 100
+    priority: Priority = 100
+    all_users: bool = False
+    user_ids: list[Identifier] = []
+    departments: list[Name] = []
+    all_agents: bool = False
+    agent_ids: list[Identifier] = []
+    all_servers: bool = False
+    server_ids: list[Identifier] = []
     is_active: bool = True
     description: Description | None = None
 
 
 class PolicyUpdate(Patch):
-    non_nullable = frozenset({'name', 'subject_type', 'subject_id', 'target_server_id', 'scope_type',
-                              'effect', 'priority', 'is_active'})
+    non_nullable = frozenset({'name', 'effect', 'priority', 'is_active', *POLICY_TARGET_FIELDS})
     name: Name | None = None
-    subject_type: SubjectType | None = None
-    subject_id: Identifier | None = None
-    target_server_id: Identifier | None = None
-    scope_type: ScopeType | None = None
-    scope_value: Identifier | None = None
     effect: Effect | None = None
-    priority: Annotated[int, Field(ge=0, le=10000)] | None = None
+    priority: Priority | None = None
+    all_users: bool | None = None
+    user_ids: list[Identifier] | None = None
+    departments: list[Name] | None = None
+    all_agents: bool | None = None
+    agent_ids: list[Identifier] | None = None
+    all_servers: bool | None = None
+    server_ids: list[Identifier] | None = None
     is_active: bool | None = None
     description: Description | None = None
 
@@ -152,13 +163,15 @@ class PolicyUpdate(Patch):
 class PolicyRead(Output):
     id: uuid.UUID
     name: str
-    subject_type: str
-    subject_id: str
-    target_server_id: str
-    scope_type: str
-    scope_value: str | None
     effect: str
     priority: int
+    all_users: bool
+    user_ids: list[str]
+    departments: list[str]
+    all_agents: bool
+    agent_ids: list[str]
+    all_servers: bool
+    server_ids: list[str]
     is_active: bool
     description: str | None
 
@@ -174,13 +187,14 @@ class PolicyCheckRequest(BaseModel):
     server_id: Identifier | None = None
     session_id: str | None = None
     tool_name: str | None = None
+    # TODO(권한 고도화): 동작·테이블 단위 정책이 생기면 판단에 사용
     action: str | None = None
     schemas: list[str] = []
-    tables: list[str] = []  # TODO(Q1): TABLE 단위 정책이 생기면 판단에 사용
+    tables: list[str] = []
 
 
 DenyReason = Literal['NO_MATCHING_POLICY', 'POLICY_DENY', 'UNKNOWN_USER', 'USER_INACTIVE',
-                     'UNKNOWN_AGENT', 'AGENT_INACTIVE', 'UNKNOWN_SERVER', 'SERVER_INACTIVE']
+                     'UNKNOWN_AGENT', 'AGENT_INACTIVE', 'AGENT_NOT_ASSIGNED', 'UNKNOWN_SERVER', 'SERVER_INACTIVE']
 
 
 class PolicyCheckResponse(BaseModel):

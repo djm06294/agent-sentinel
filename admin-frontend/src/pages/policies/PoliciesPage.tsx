@@ -1,7 +1,7 @@
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 
-import { EffectBadge, Mono, PageHeader, TableState } from '@/components/common'
+import { EffectBadge, PageHeader, TableState } from '@/components/common'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -38,9 +38,11 @@ export function PoliciesPage() {
   )
   const remove = useSave(keys.policies, (id: string) => api.policies.remove(id), '정책을 삭제했습니다.')
 
-  const subjectName = (p: Policy) =>
-    (p.subject_type === 'USER' ? users : agents).find((s) => s.id === p.subject_id)?.name
-  const serverOf = (p: Policy) => servers.find((s) => s.id === p.target_server_id)
+  const nameOf = (list: { id: string; name: string }[], id: string) => list.find((x) => x.id === id)?.name ?? id
+  const userTargets = (p: Policy) =>
+    p.all_users ? '전체' : [...p.user_ids.map((id) => nameOf(users, id)), ...p.departments.map((d) => `${d} (부서)`)].join(', ')
+  const agentTargets = (p: Policy) => (p.all_agents ? '전체' : p.agent_ids.map((id) => nameOf(agents, id)).join(', '))
+  const serverTargets = (p: Policy) => (p.all_servers ? '전체' : p.server_ids.map((id) => nameOf(servers, id)).join(', '))
 
   const openForm = (policy: Policy | null) => {
     setEditing(policy)
@@ -53,7 +55,7 @@ export function PoliciesPage() {
     <>
       <PageHeader
         title="접근 정책"
-        description="사용자·에이전트가 어떤 대상 서버에 접근할 수 있는지 관리합니다."
+        description="누가 어떤 에이전트로 어떤 대상 서버에 접근할 수 있는지 관리합니다."
         actions={
           <Button onClick={() => openForm(null)}>
             <Plus /> 새 정책
@@ -64,13 +66,13 @@ export function PoliciesPage() {
       <div className="space-y-4 p-8">
         <ul className="bg-card text-muted-foreground grid gap-1 rounded-lg border px-5 py-3 text-xs sm:grid-cols-3">
           <li>
-            <strong className="text-foreground">차단 우선</strong> · 허용과 차단이 겹치면 차단
+            <strong className="text-foreground">우선순위</strong> · 겹치면 숫자가 작은 정책을 따름, 같으면 차단
           </li>
           <li>
             <strong className="text-foreground">기본 차단</strong> · 맞는 정책이 없으면 차단
           </li>
           <li>
-            <strong className="text-foreground">비활성 제외</strong> · 꺼진 정책·사용자·서버는 차단
+            <strong className="text-foreground">항상 차단</strong> · 비활성 대상, 사용자에게 연결 안 된 에이전트
           </li>
         </ul>
 
@@ -81,9 +83,9 @@ export function PoliciesPage() {
                 <TableHead className="w-16 pl-5">사용</TableHead>
                 <TableHead>정책 이름</TableHead>
                 <TableHead>결과</TableHead>
-                <TableHead>주체</TableHead>
+                <TableHead>사용자 · 부서</TableHead>
+                <TableHead>에이전트</TableHead>
                 <TableHead>대상 서버</TableHead>
-                <TableHead>범위</TableHead>
                 <TableHead className="text-right">우선순위</TableHead>
                 <TableHead className="hidden xl:table-cell">수정</TableHead>
                 <TableHead className="w-24" />
@@ -97,46 +99,38 @@ export function PoliciesPage() {
                 isEmpty={rows.length === 0}
                 empty="등록된 정책이 없습니다. 정책이 없으면 모든 접근이 차단됩니다."
               />
-              {rows.map((p) => {
-                const server = serverOf(p)
-                return (
-                  <TableRow key={p.id} className={p.is_active ? undefined : 'opacity-55'}>
-                    <TableCell className="pl-5">
-                      <Switch
-                        checked={p.is_active}
-                        aria-label={`${p.name} 사용`}
-                        disabled={update.isPending}
-                        onCheckedChange={(checked) => update.mutate({ id: p.id, changes: { is_active: checked } })}
-                      />
-                    </TableCell>
-                    <TableCell className="font-medium">
-                      {p.name}
-                      {p.description && <p className="text-muted-foreground text-xs font-normal">{p.description}</p>}
-                    </TableCell>
-                    <TableCell>
-                      <EffectBadge effect={p.effect} />
-                    </TableCell>
-                    <TableCell>
-                      <span className="text-muted-foreground mr-1.5 text-xs">
-                        {p.subject_type === 'USER' ? '사용자' : '에이전트'}
-                      </span>
-                      {subjectName(p) ?? <Mono>{p.subject_id}</Mono>}
-                    </TableCell>
-                    <TableCell>{server?.name ?? <Mono>{p.target_server_id}</Mono>}</TableCell>
-                    <TableCell>{p.scope_value ? <Mono>{p.scope_value}</Mono> : '서버 전체'}</TableCell>
-                    <TableCell className="text-right tabular-nums">{p.priority}</TableCell>
-                    <TableCell className="text-muted-foreground hidden text-xs tabular-nums xl:table-cell">{formatKst(p.updated_at)}</TableCell>
-                    <TableCell className="pr-4 text-right">
-                      <Button variant="ghost" size="icon" aria-label="수정" onClick={() => openForm(p)}>
-                        <Pencil />
-                      </Button>
-                      <Button variant="ghost" size="icon" aria-label="삭제" onClick={() => setDeleting(p)}>
-                        <Trash2 />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
+              {rows.map((p) => (
+                <TableRow key={p.id} className={p.is_active ? undefined : 'opacity-55'}>
+                  <TableCell className="pl-5">
+                    <Switch
+                      checked={p.is_active}
+                      aria-label={`${p.name} 사용`}
+                      disabled={update.isPending}
+                      onCheckedChange={(checked) => update.mutate({ id: p.id, changes: { is_active: checked } })}
+                    />
+                  </TableCell>
+                  <TableCell className="font-medium">
+                    {p.name}
+                    {p.description && <p className="text-muted-foreground text-xs font-normal">{p.description}</p>}
+                  </TableCell>
+                  <TableCell>
+                    <EffectBadge effect={p.effect} />
+                  </TableCell>
+                  <TableCell className="max-w-56 whitespace-normal">{userTargets(p)}</TableCell>
+                  <TableCell className="whitespace-normal">{agentTargets(p)}</TableCell>
+                  <TableCell className="whitespace-normal">{serverTargets(p)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{p.priority}</TableCell>
+                  <TableCell className="text-muted-foreground hidden text-xs tabular-nums xl:table-cell">{formatKst(p.updated_at)}</TableCell>
+                  <TableCell className="pr-4 text-right">
+                    <Button variant="ghost" size="icon" aria-label="수정" onClick={() => openForm(p)}>
+                      <Pencil />
+                    </Button>
+                    <Button variant="ghost" size="icon" aria-label="삭제" onClick={() => setDeleting(p)}>
+                      <Trash2 />
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
             </TableBody>
           </Table>
         </div>

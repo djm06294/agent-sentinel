@@ -95,6 +95,11 @@ export class PolicyGate {
     private readonly hooks: GateHooks,
   ) {}
 
+  /** initialize에서 에이전트 종류를 알아낸 뒤 호출. 이후 정책 확인 요청의 agent_id가 바뀐다. */
+  setAgent(agentId: string): void {
+    this.ctx.agent_id = agentId;
+  }
+
   /** 클라이언트 → DBHub 메시지 한 줄. 받은 순서대로 처리한다. */
   submit(line: string): void {
     this.queue = this.queue.then(() => this.handle(line)).catch(() => {
