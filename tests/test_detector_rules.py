@@ -23,18 +23,19 @@ def baseline(sufficient=True, call=(8, 4), failure=(0, 0), hour_days=None):
 
 def test_defaults_match_spec():
     assert DEFAULT.model_dump() == {
-        'detector_interval_seconds': 30, 'detect_timezone': 'Asia/Seoul', 'detect_baseline_days': 14,
+        'detect_method': 'model', 'detector_interval_seconds': 30, 'detect_timezone': 'Asia/Seoul', 'detect_baseline_days': 14,
         'detect_min_active_windows': 30, 'detect_min_active_days': 3, 'detect_sigma': 3.0,
         'detect_call_floor': 20, 'detect_call_fixed': 60, 'detect_failure_floor': 5,
         'detect_failure_fixed': 10, 'detect_hour_min_calls': 3,
-        'ai_enabled': False, 'ai_model': 'claude-opus-5-5', 'ai_min_calls': 5, 'ai_daily_limit': 200,
+        'model_neighbors': 5, 'model_quantile': 0.99, 'model_min_score': 3.0,
     }
 
 
 @pytest.mark.parametrize('change', [
     {'detector_interval_seconds': 0}, {'detect_sigma': 0}, {'detect_call_floor': 0},
     {'detect_timezone': ''}, {'detect_baseline_days': 0}, {'detect_hour_min_calls': '3.5'},
-    {'detect_min_active_days': 15},
+    {'detect_min_active_days': 15}, {'detect_method': 'ai'}, {'model_neighbors': 0}, {'model_quantile': 0.3},
+    {'model_min_score': 0},
 ])
 def test_invalid_settings(change):
     with pytest.raises(ValidationError):

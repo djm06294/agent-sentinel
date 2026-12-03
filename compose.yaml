@@ -55,12 +55,11 @@ services:
       DETECT_FAILURE_FLOOR: ${DETECT_FAILURE_FLOOR:-}
       DETECT_FAILURE_FIXED: ${DETECT_FAILURE_FIXED:-}
       DETECT_HOUR_MIN_CALLS: ${DETECT_HOUR_MIN_CALLS:-}
-      # AI 판단 (문서 12절). 켜면 호출 기록 요약이 Claude API로 나가고 사용량만큼 요금이 든다.
-      AI_ENABLED: ${AI_ENABLED:-}
-      AI_MODEL: ${AI_MODEL:-}
-      AI_MIN_CALLS: ${AI_MIN_CALLS:-}
-      AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # 탐지 방식 (문서 10·12절). 비우면 model(평소 행동 학습 모델), rules면 기준값 탐지
+      DETECT_METHOD: ${DETECT_METHOD:-}
+      MODEL_NEIGHBORS: ${MODEL_NEIGHBORS:-}
+      MODEL_QUANTILE: ${MODEL_QUANTILE:-}
+      MODEL_MIN_SCORE: ${MODEL_MIN_SCORE:-}
     depends_on:
       log-api:
         condition: service_healthy

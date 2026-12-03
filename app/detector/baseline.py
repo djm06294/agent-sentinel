@@ -22,7 +22,7 @@ WINDOW = timedelta(minutes=10)
 # 기준선에서 뺄 알림 상태. normal로 판정된 구간은 평소 행동으로 넣는다.
 EXCLUDED_SQL = "x.status IN ('open', 'suspicious')"
 
-# 기준 기간의 로그. 통계 기준선과 AI 판단의 평소 행동 요약(ai_cycle.py)이 같은 로그를 쓴다.
+# 기준 기간의 로그. 통계 기준선과 학습 모델의 학습 데이터(model_cycle.py)가 같은 로그를 쓴다.
 USUAL_LOGS_SQL = f"""
 WITH bounds AS (
     SELECT (CAST(:day AS date) - CAST(:days AS integer))::timestamp AT TIME ZONE :tz AS start_at,

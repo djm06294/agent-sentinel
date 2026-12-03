@@ -68,7 +68,7 @@ DB는 길이·NOT NULL·PK·고유 순번·결과·시간 비용·metadata 크�
 | 필드 | PostgreSQL 타입 | 제약·설명 |
 |---|---|---|
 | alert_id | UUID PK | 서버 생성 |
-| rule_id | VARCHAR(64) | CALL_SPIKE / FAILURE_SPIKE / UNUSUAL_HOUR / AI_UNUSUAL(0003) |
+| rule_id | VARCHAR(64) | CALL_SPIKE / FAILURE_SPIKE / UNUSUAL_HOUR / BEHAVIOR_ANOMALY(0003, 학습 모델) |
 | user_id, agent_id | VARCHAR(128) | 주체 |
 | window_start, window_end | TIMESTAMPTZ | 10분 또는 현지 1시간 구간, UTC 저장 |
 | event_count | INTEGER | 구간에서 센 값. 늦게 온 로그가 있으면 늘어남 |
@@ -82,14 +82,14 @@ DB는 길이·NOT NULL·PK·고유 순번·결과·시간 비용·metadata 크�
 - UNIQUE(rule_id, user_id, agent_id, window_start): 같은 항목·주체·구간 알림 1건, 탐지기 UPSERT 기준.
 - INDEX (window_start, alert_id): 목록 정렬. (status, window_start): 미판정 목록. (user_id, agent_id, status): 기준선에서 뺄 구간 조회.
 
-`ai_judgments`(0003): AI가 판단한 구간. 구간마다 1건(UNIQUE user_id, agent_id, window_start)이며 `result`(usual / unusual / declined / invalid), `model`, `verdict`(JSONB), `call_count`, 토큰 수, `created_at`.
+`window_scores`(0003): 학습 모델이 잰 10분 구간. 구간마다 1건(UNIQUE user_id, agent_id, window_start)이며 `call_count`, `result`(normal / anomalous / no_model), `score`, `threshold`(no_model이면 둘 다 null), `created_at`, `updated_at`. 호출 수가 바뀌면 다시 재고 이 행을 고친다.
 
 `detector_state`: 탐지기 체크포인트. `name`(PK, 항상 `default`), `last_received_at`(마지막으로 처리한 `received_at` 상한), `updated_at`.
 
 ## 마이그레이션
 
-`alembic upgrade head`로 0001(행동 로그), 0002(이상탐지), 0003(AI 판단) 스키마 생성.
-0003의 downgrade는 `ai_judgments`와 AI 알림을 삭제한다.
+`alembic upgrade head`로 0001(행동 로그), 0002(이상탐지), 0003(학습 모델 점수) 스키마 생성.
+0003의 downgrade는 `window_scores`와 BEHAVIOR_ANOMALY 알림을 삭제한다.
 0002의 downgrade는 `anomaly_alerts`, `detector_state`를 삭제하므로 데이터 보존 환경에서 실행하지 않는다. 기존 revision을 수정하지 않고 새 revision을 추가한다.
 `alembic revision --autogenerate -m "description"` 후 DDL을 검토한다.
 운영 환경의 동시 여러 API 시작은 별도 단일 migration 작업으로 분리해야 한다.

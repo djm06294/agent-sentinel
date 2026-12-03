@@ -56,10 +56,14 @@ describe('알림 판단 근거 (문서 8절 문구)', () => {
   })
 })
 
-describe('AI 판단 알림', () => {
-  it('AI가 쓴 제목을 근거로 보여준다', () => {
-    const alert: Alert = { ...base, rule_id: 'AI_UNUSUAL', baseline: { ...base.baseline, type: 'ai', title: '도구 검색만 반복' } }
-    expect(evidence(alert)).toBe('도구 검색만 반복')
+describe('학습 모델 알림', () => {
+  it('모델이 꼽은 다른 점 제목을 근거로 보여준다', () => {
+    const alert: Alert = {
+      ...base,
+      rule_id: 'BEHAVIOR_ANOMALY',
+      baseline: { ...base.baseline, type: 'model', title: '삭제(DELETE)·바뀐 행(합계) 평소와 다름' },
+    }
+    expect(evidence(alert)).toBe('삭제(DELETE)·바뀐 행(합계) 평소와 다름')
     expect(evidence({ ...alert, baseline: { ...alert.baseline, title: '' } })).toBe('평소와 다른 행동')
   })
 })

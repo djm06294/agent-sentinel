@@ -18,7 +18,7 @@ CFG = DetectorSettings(
     _env_file=None, detector_interval_seconds=30, detect_timezone='Asia/Seoul', detect_baseline_days=14,
     detect_min_active_windows=3, detect_min_active_days=2, detect_sigma=3,
     detect_call_floor=4, detect_call_fixed=6, detect_failure_floor=2, detect_failure_fixed=3,
-    detect_hour_min_calls=2, ai_min_calls=5, ai_daily_limit=200,
+    detect_hour_min_calls=2,
 )
 
 

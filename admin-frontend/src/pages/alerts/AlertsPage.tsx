@@ -109,7 +109,7 @@ export function AlertsPage() {
                     </TableCell>
                     <TableCell className="max-w-md whitespace-normal">
                       {evidence(a)}
-                      {a.baseline.type === 'ai' && a.baseline.reason && (
+                      {a.baseline.type === 'model' && a.baseline.reason && (
                         <p className="text-muted-foreground text-xs">{a.baseline.reason}</p>
                       )}
                       {a.baseline.type === 'fixed' && (

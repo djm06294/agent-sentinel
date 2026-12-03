@@ -1,7 +1,8 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, Index, Integer, String, UniqueConstraint, func
+from sqlalchemy import (BigInteger, CheckConstraint, DateTime, Float, Index, Integer, String, UniqueConstraint,
+                        func)
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PGUUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -43,7 +44,7 @@ class BehaviorLog(Base):
     metadata_json: Mapped[dict] = mapped_column('metadata', JSONB, nullable=False, default=dict)
 
 
-ALERT_RULES = ('CALL_SPIKE', 'FAILURE_SPIKE', 'UNUSUAL_HOUR', 'AI_UNUSUAL')
+ALERT_RULES = ('CALL_SPIKE', 'FAILURE_SPIKE', 'UNUSUAL_HOUR', 'BEHAVIOR_ANOMALY')
 ALERT_STATUSES = ('open', 'normal', 'suspicious')
 
 
@@ -88,29 +89,31 @@ class AnomalyAlert(Base):
                                                  onupdate=func.now(), nullable=False)
 
 
-AI_RESULTS = ('usual', 'unusual', 'declined', 'invalid')
+SCORE_RESULTS = ('normal', 'anomalous', 'no_model')
 
 
-class AiJudgment(Base):
-    """AI가 판단한 구간. 같은 구간을 두 번 판단(과금)하지 않게 정상 판단도 남긴다."""
-    __tablename__ = 'ai_judgments'
+class WindowScore(Base):
+    """학습 모델이 잰 10분 구간 (docs/ANOMALY_DETECTION.md 12절). 같은 구간을 다시 재지 않게 정상도 남긴다.
+    호출 수가 바뀌면(늦게 온 로그) 다시 재고 이 행을 고친다. no_model은 평소 기록이 모자라 재지 못한 구간이다."""
+    __tablename__ = 'window_scores'
     __table_args__ = (
-        UniqueConstraint('user_id', 'agent_id', 'window_start', name='uq_judgment_window'),
-        CheckConstraint(_in('result', AI_RESULTS), name='ck_judgment_result'),
-        CheckConstraint("(result IN ('usual', 'unusual')) = (verdict IS NOT NULL)", name='ck_judgment_verdict'),
-        Index('ix_judgments_created', 'created_at'),
+        UniqueConstraint('user_id', 'agent_id', 'window_start', name='uq_score_window'),
+        CheckConstraint(_in('result', SCORE_RESULTS), name='ck_score_result'),
+        CheckConstraint("(result = 'no_model') = (score IS NULL) AND (score IS NULL) = (threshold IS NULL)",
+                        name='ck_score_value'),
+        CheckConstraint('call_count >= 1', name='ck_score_calls'),
     )
-    judgment_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    score_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     user_id: Mapped[str] = mapped_column(String(128), nullable=False)
     agent_id: Mapped[str] = mapped_column(String(128), nullable=False)
     window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     call_count: Mapped[int] = mapped_column(Integer, nullable=False)
     result: Mapped[str] = mapped_column(String(16), nullable=False)
-    model: Mapped[str] = mapped_column(String(64), nullable=False)
-    verdict: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
-    input_tokens: Mapped[int] = mapped_column(Integer, nullable=False)
-    output_tokens: Mapped[int] = mapped_column(Integer, nullable=False)
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    threshold: Mapped[float | None] = mapped_column(Float, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now(), nullable=False)
 
 
 class DetectorState(Base):

@@ -4,21 +4,21 @@
  */
 import { ApiError, request } from '@/lib/api'
 
-export type RuleId = 'CALL_SPIKE' | 'FAILURE_SPIKE' | 'UNUSUAL_HOUR' | 'AI_UNUSUAL'
+export type RuleId = 'CALL_SPIKE' | 'FAILURE_SPIKE' | 'UNUSUAL_HOUR' | 'BEHAVIOR_ANOMALY'
 export type AlertStatus = 'open' | 'normal' | 'suspicious'
 
 export type Severity = 'low' | 'medium' | 'high'
 
-/** AI가 꼽은, 평소와 다른 점 */
+/** 학습 모델이 꼽은, 평소와 가장 다른 점 */
 export interface Difference {
   aspect: string
   usual: string
   current: string
 }
 
-/** 알림을 만들 때의 기준선. type이 fixed면 기록이 부족해 고정 기준을 쓴 것이고, ai면 AI의 판단이 들어 있다. */
+/** 알림을 만들 때의 기준선. type이 fixed면 기록이 부족해 고정 기준을 쓴 것이고, model이면 학습 모델의 판단이 들어 있다. */
 export interface AlertBaseline {
-  type: 'subject' | 'fixed' | 'ai'
+  type: 'subject' | 'fixed' | 'model'
   period_start: string
   period_end: string
   active_windows: number
@@ -28,6 +28,9 @@ export interface AlertBaseline {
   hour?: number
   hour_active_days?: number
   model?: string
+  features?: 'sql' | 'basic'
+  score?: number
+  threshold?: number
   severity?: Severity
   title?: string
   reason?: string
@@ -114,9 +117,10 @@ export const RULES: Record<RuleId, { name: string; description: string }> = {
     name: '평소와 다른 시간대',
     description: '평소 쓰지 않던 시간에 호출했습니다. 계정·에이전트 도용이나 무인 실행일 수 있습니다.',
   },
-  AI_UNUSUAL: {
-    name: 'AI 판단',
-    description: 'AI가 이 사용자·에이전트의 평소 행동과 비교해 다르다고 판단했습니다. AI의 판단은 틀릴 수 있으니 근거 로그를 확인하세요.',
+  BEHAVIOR_ANOMALY: {
+    name: '평소와 다른 행동',
+    description:
+      '이 사용자·에이전트의 평소 행동을 학습한 모델과 비교해 크게 벗어났습니다. 평소에 없던 일일 뿐 위험하다는 뜻은 아니니 근거 로그를 확인하세요.',
   },
 }
 
@@ -135,7 +139,7 @@ function periodDays(baseline: AlertBaseline) {
 /** 목록·상세에 보여줄 판단 근거 한 줄 (문서 8절의 문구) */
 export function evidence(alert: Alert): string {
   const { baseline, event_count: count, threshold } = alert
-  if (alert.rule_id === 'AI_UNUSUAL') return baseline.title || '평소와 다른 행동'
+  if (alert.rule_id === 'BEHAVIOR_ANOMALY') return baseline.title || '평소와 다른 행동'
   if (alert.rule_id === 'UNUSUAL_HOUR') {
     const hour = String(baseline.hour ?? 0).padStart(2, '0')
     return `${hour}시에 호출 ${count}건. 지난 ${periodDays(baseline)}일 동안 이 시간대 사용 기록 없음`

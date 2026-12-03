@@ -10,7 +10,7 @@ from sqlalchemy import CheckConstraint, func, insert, inspect, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 
-from app.db.models import AiJudgment, AnomalyAlert, Base, DetectorState
+from app.db.models import AnomalyAlert, Base, DetectorState, WindowScore
 
 pytestmark = pytest.mark.integration
 
@@ -44,18 +44,18 @@ def schema(connection):
 def test_migration_roundtrip(connection):
     config = alembic_config(connection)
     tables, log_indexes = schema(connection)
-    assert {'anomaly_alerts', 'detector_state'} <= tables
+    assert {'anomaly_alerts', 'detector_state', 'window_scores'} <= tables
     assert 'ix_logs_received' in log_indexes
 
     command.downgrade(config, '0001')
     tables, log_indexes = schema(connection)
-    assert not {'anomaly_alerts', 'detector_state'} & tables
+    assert not {'anomaly_alerts', 'detector_state', 'window_scores'} & tables
     assert 'ix_logs_received' not in log_indexes
     assert 'behavior_logs' in tables
 
     command.upgrade(config, 'head')
     tables, log_indexes = schema(connection)
-    assert {'anomaly_alerts', 'detector_state'} <= tables
+    assert {'anomaly_alerts', 'detector_state', 'window_scores'} <= tables
     assert 'ix_logs_received' in log_indexes
 
 
@@ -138,26 +138,47 @@ def test_alert_reviewed(connection, status):
     connection.execute(insert(AnomalyAlert).values(**alert(status=status, reviewed_at=START + timedelta(hours=1))))
 
 
-def test_ai_downgrade_keeps_other_alerts(connection):
-    connection.execute(insert(AnomalyAlert).values(**alert(rule_id='AI_UNUSUAL')))
+def test_model_downgrade_keeps_other_alerts(connection):
+    connection.execute(insert(AnomalyAlert).values(**alert(rule_id='BEHAVIOR_ANOMALY', threshold=1)))
     connection.execute(insert(AnomalyAlert).values(**alert()))
     command.downgrade(alembic_config(connection), '0002')
-    assert 'ai_judgments' not in schema(connection)[0]
+    assert 'window_scores' not in schema(connection)[0]
     assert [row.rule_id for row in connection.execute(select(AnomalyAlert.rule_id))] == ['CALL_SPIKE']
-    assert violated(connection, alert(rule_id='AI_UNUSUAL')) == 'ck_alert_rule'
+    assert violated(connection, alert(rule_id='BEHAVIOR_ANOMALY', threshold=1)) == 'ck_alert_rule'
+
+
+def score(**changes):
+    return {'user_id': 'u', 'agent_id': 'a', 'window_start': START, 'call_count': 5, 'result': 'normal',
+            'score': 1.2, 'threshold': 3.0, **changes}
+
+
+@pytest.mark.parametrize('change', [
+    {}, {'result': 'anomalous', 'score': 7.5}, {'result': 'no_model', 'score': None, 'threshold': None},
+], ids=['normal', 'anomalous', 'no_model'])
+def test_score_rows(connection, change):
+    connection.execute(insert(WindowScore).values(**score(**change)))
 
 
 @pytest.mark.parametrize('change, constraint', [
-    ({'result': 'maybe'}, 'ck_judgment_result'), ({'verdict': None}, 'ck_judgment_verdict'),
-    ({'result': 'declined'}, 'ck_judgment_verdict'),
+    ({'result': 'maybe'}, 'ck_score_result'),
+    ({'score': None, 'threshold': None}, 'ck_score_value'),
+    ({'result': 'no_model'}, 'ck_score_value'),
+    ({'threshold': None}, 'ck_score_value'),
+    ({'call_count': 0}, 'ck_score_calls'),
 ])
-def test_judgment_constraints(connection, change, constraint):
-    values = {'user_id': 'u', 'agent_id': 'a', 'window_start': START, 'call_count': 5, 'result': 'usual',
-              'model': 'm', 'verdict': {'unusual': False}, 'input_tokens': 1, 'output_tokens': 1, **change}
+def test_score_constraints(connection, change, constraint):
     with pytest.raises(IntegrityError) as caught:
         with connection.begin_nested():
-            connection.execute(insert(AiJudgment).values(**values))
+            connection.execute(insert(WindowScore).values(**score(**change)))
     assert caught.value.orig.diag.constraint_name == constraint
+
+
+def test_one_score_per_window(connection):
+    connection.execute(insert(WindowScore).values(**score()))
+    with pytest.raises(IntegrityError) as caught:
+        with connection.begin_nested():
+            connection.execute(insert(WindowScore).values(**score(result='anomalous', score=9.0)))
+    assert caught.value.orig.diag.constraint_name == 'uq_score_window'
 
 
 def test_detector_state_checkpoint(connection):
