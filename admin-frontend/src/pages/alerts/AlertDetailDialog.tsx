@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { errorMessage } from '@/lib/api'
-import { RULES, evidence, type Alert } from '@/lib/alerts'
+import { RULES, SEVERITY_LABEL, evidence, type Alert } from '@/lib/alerts'
 import { useAlert } from '@/lib/queries'
 import { formatKst, formatKstTime } from '@/lib/utils'
 import { RuleBadge, StatusBadge } from '@/pages/alerts/AlertBadges'
@@ -65,6 +65,25 @@ export function AlertDetailDialog({
                 {current.baseline.type === 'fixed' && ' (기록이 부족해 고정 기준 사용)'}
               </dd>
             </dl>
+
+            {current.baseline.type === 'ai' && (
+              <div className="space-y-2 rounded-md border px-4 py-3 text-sm">
+                <p>{current.baseline.reason}</p>
+                {!!current.baseline.differences?.length && (
+                  <ul className="space-y-1">
+                    {current.baseline.differences.map((d, i) => (
+                      <li key={i}>
+                        <strong>{d.aspect}</strong>
+                        <span className="text-muted-foreground"> · 평소 {d.usual} → 이번 {d.current}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="text-muted-foreground text-xs">
+                  확인 우선순위 {SEVERITY_LABEL[current.baseline.severity ?? 'low']} · 판단 모델 {current.baseline.model}
+                </p>
+              </div>
+            )}
 
             <div className="max-h-80 overflow-y-auto rounded-md border">
               <Table>

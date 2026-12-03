@@ -22,12 +22,14 @@ WINDOW = timedelta(minutes=10)
 # 기준선에서 뺄 알림 상태. normal로 판정된 구간은 평소 행동으로 넣는다.
 EXCLUDED_SQL = "x.status IN ('open', 'suspicious')"
 
-BASELINE_SQL = f"""
+# 기준 기간의 로그. 통계 기준선과 AI 판단의 평소 행동 요약(ai_cycle.py)이 같은 로그를 쓴다.
+USUAL_LOGS_SQL = f"""
 WITH bounds AS (
     SELECT (CAST(:day AS date) - CAST(:days AS integer))::timestamp AT TIME ZONE :tz AS start_at,
            CAST(:day AS date)::timestamp AT TIME ZONE :tz AS end_at
 ), logs AS (
-    SELECT l.timestamp, l.status, l.error_code, l.timestamp AT TIME ZONE :tz AS local_ts
+    SELECT l.timestamp, l.status, l.error_code, l.tool_name, l.duration_ms, l.session_id,
+           l.action, l.metadata AS meta, l.timestamp AT TIME ZONE :tz AS local_ts
     FROM behavior_logs l, bounds b
     WHERE l.user_id = :user_id AND l.agent_id = :agent_id
       AND l.timestamp >= b.start_at AND l.timestamp < b.end_at
@@ -36,7 +38,11 @@ WITH bounds AS (
           SELECT 1 FROM anomaly_alerts x
           WHERE x.user_id = :user_id AND x.agent_id = :agent_id AND {EXCLUDED_SQL}
             AND l.timestamp >= x.window_start AND l.timestamp < x.window_end)
-), windows AS (
+)
+"""
+
+BASELINE_SQL = f"""
+{USUAL_LOGS_SQL}, windows AS (
     SELECT count(*) AS calls, count(*) FILTER (WHERE {FAILURE_SQL}) AS failures
     FROM logs l GROUP BY {WINDOW_SQL}
 ), hours AS (

@@ -40,7 +40,9 @@ docker compose run --rm --no-deps -v "${PWD}:/service" log-api python tools/run_
 | tests/test_detector_rules.py | 탐지 기준 계산, 탐지 항목, 설정 검증 | 불필요 |
 | tests/test_alerts_api.py | 알림 API 입력 검증 + 목록·상세·판정 | 일부 PostgreSQL |
 | tests/test_detector.py | 기준선, 탐지 항목, 늦은 도착, 멱등, 체크포인트, 동시 실행 | PostgreSQL |
-| tests/test_schema.py | 0002 마이그레이션 왕복, 모델 일치, 제약 조건 | PostgreSQL |
+| tests/test_ai_judge.py | AI 요청 형식, 응답·거절·오류 처리 (가짜 HTTP, 요금 없음) | 불필요 |
+| tests/test_ai_cycle.py | AI 판단 대상, 보내는 내용, 알림 생성, 한도, 재시도 (가짜 AI) | PostgreSQL |
+| tests/test_schema.py | 0002·0003 마이그레이션, 모델 일치, 제약 조건 | PostgreSQL |
 | tests/test_detection_report.py | 기준값 조정 리포트 | PostgreSQL |
 
 ## 수동 확인 도구

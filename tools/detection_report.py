@@ -23,10 +23,10 @@ from sqlalchemy.engine import Connection  # noqa: E402
 
 from app.detector.baseline import ALLOWED_SQL, FAILURE_SQL, WINDOW_SQL  # noqa: E402
 from app.detector.config import DetectorSettings  # noqa: E402
-from app.detector.rules import CALL_SPIKE, FAILURE_SPIKE, UNUSUAL_HOUR, statistical_threshold  # noqa: E402
+from app.detector.rules import AI_UNUSUAL, CALL_SPIKE, FAILURE_SPIKE, UNUSUAL_HOUR, statistical_threshold  # noqa: E402
 from app.detector.runner import make_engine  # noqa: E402
 
-RULES = (CALL_SPIKE, FAILURE_SPIKE, UNUSUAL_HOUR)
+RULES = (CALL_SPIKE, FAILURE_SPIKE, UNUSUAL_HOUR, AI_UNUSUAL)
 TARGET_PER_DAY = 1
 
 BOUNDS = """

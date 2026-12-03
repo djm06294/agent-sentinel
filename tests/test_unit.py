@@ -43,6 +43,11 @@ def test_store_and_read(client, payload):
     {'metadata': {'password': 'secret'}}, {'metadata': {'nested': {'token': 'secret'}}},
     {'metadata': {'rows_affected': '10'}}, {'resource': 'https://user:password@host'},
     {'unexpected': 'secret'}, {'tool_name': 'x' * 129},
+    {'metadata': {'tables': 'orders'}}, {'metadata': {'tables': ['secret value']}},
+    {'metadata': {'tables': ['Secret']}}, {'metadata': {'tables': ['a.b.secret']}},
+    {'metadata': {'tables': [{'name': 'secret'}]}}, {'metadata': {'tables': [f't{i}' for i in range(11)]}},
+    {'metadata': {'tables': ['a', 'b'], 'table_count': 1}}, {'metadata': {'table_count': 1001}},
+    {'metadata': {'request_bytes': -1}}, {'metadata': {'request_bytes': '83'}},
 ])
 def test_invalid(client, payload, change):
     http, db = client
@@ -51,6 +56,24 @@ def test_invalid(client, payload, change):
     assert response.status_code == 422
     assert 'secret' not in response.text
     db.add.assert_not_called()
+
+
+def test_sql_summary_metadata(client, payload):
+    """Gateway가 보내는 SQL 요약 (docs/GATEWAY_LOG_SPEC.md 2절). 가장 긴 경우도 1024바이트 안에 든다."""
+    http, _ = client
+    payload.update(action='read', metadata={
+        'transport': 'stdio', 'resource_type': 'service', 'request_bytes': 83,
+        'tables': ['customers', 'sales.orders', 'other'], 'table_count': 5, 'result_count': 100})
+    response = http.post('/api/v1/logs', json=payload)
+    assert response.status_code == 201
+    assert response.json()['data']['metadata']['tables'] == ['customers', 'sales.orders', 'other']
+
+    longest = [f's{i}' + 'x' * 27 + '.' + f't{i}' + 'x' * 28 for i in range(10)]  # 60자 × 10 = 600바이트 (Gateway 상한)
+    assert sum(map(len, longest)) == 600
+    payload['metadata'] = {'transport': 'stdio', 'resource_type': 'service', 'request_bytes': 2147483647,
+                           'tables': longest, 'table_count': 1000, 'result_count': 2147483647,
+                           'rows_affected': 2147483647}
+    assert http.post('/api/v1/logs', json=payload).status_code == 201
 
 
 def test_missing_field(client, payload):

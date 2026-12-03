@@ -28,14 +28,18 @@ DB는 길이·NOT NULL·PK·고유 순번·결과·시간 비용·metadata 크�
 
 ## metadata 계약
 
-중첩·배열·임의 문자열·알 수 없는 키는 거절한다. 모두 선택 필드이며 null은 저장 시 생략한다.
+중첩·배열(`tables` 제외)·임의 문자열·알 수 없는 키는 거절한다. 모두 선택 필드이며 null은 저장 시 생략한다.
 
 | 키 | 타입/범위 |
 |---|---|
-| rows_affected, result_count | 정수 0..2^31-1 |
+| rows_affected, result_count, request_bytes | 정수 0..2^31-1 |
 | retry_count | 정수 0..100 |
 | transport | stdio / http / sse |
 | resource_type | table / record / file / service |
+| tables | 문자열 배열 최대 10개. 각 값은 `table` 또는 `schema.table`(부분마다 `^[a-z_][a-z0-9_$]{0,62}$`) 또는 `other` |
+| table_count | 정수 0..1000, `tables` 개수 이상 |
+
+`tables`·`table_count`·`request_bytes`는 Gateway의 SQL 분석 값이다([GATEWAY_LOG_SPEC](GATEWAY_LOG_SPEC.md)). 예전 로그에는 없다.
 
 전체 HTTP 본문은 실제 수신 바이트 기준 16384바이트 이하이다.
 확장 시 Metadata 모델과 API 문서·생산자 계약을 함께 변경한다. JSONB 추가 키 자체는 DDL 변경이 필요 없다.
@@ -64,7 +68,7 @@ DB는 길이·NOT NULL·PK·고유 순번·결과·시간 비용·metadata 크�
 | 필드 | PostgreSQL 타입 | 제약·설명 |
 |---|---|---|
 | alert_id | UUID PK | 서버 생성 |
-| rule_id | VARCHAR(64) | CALL_SPIKE / FAILURE_SPIKE / UNUSUAL_HOUR |
+| rule_id | VARCHAR(64) | CALL_SPIKE / FAILURE_SPIKE / UNUSUAL_HOUR / AI_UNUSUAL(0003) |
 | user_id, agent_id | VARCHAR(128) | 주체 |
 | window_start, window_end | TIMESTAMPTZ | 10분 또는 현지 1시간 구간, UTC 저장 |
 | event_count | INTEGER | 구간에서 센 값. 늦게 온 로그가 있으면 늘어남 |
@@ -78,11 +82,14 @@ DB는 길이·NOT NULL·PK·고유 순번·결과·시간 비용·metadata 크�
 - UNIQUE(rule_id, user_id, agent_id, window_start): 같은 항목·주체·구간 알림 1건, 탐지기 UPSERT 기준.
 - INDEX (window_start, alert_id): 목록 정렬. (status, window_start): 미판정 목록. (user_id, agent_id, status): 기준선에서 뺄 구간 조회.
 
+`ai_judgments`(0003): AI가 판단한 구간. 구간마다 1건(UNIQUE user_id, agent_id, window_start)이며 `result`(usual / unusual / declined / invalid), `model`, `verdict`(JSONB), `call_count`, 토큰 수, `created_at`.
+
 `detector_state`: 탐지기 체크포인트. `name`(PK, 항상 `default`), `last_received_at`(마지막으로 처리한 `received_at` 상한), `updated_at`.
 
 ## 마이그레이션
 
-`alembic upgrade head`로 0001(행동 로그), 0002(이상탐지) 스키마 생성.
+`alembic upgrade head`로 0001(행동 로그), 0002(이상탐지), 0003(AI 판단) 스키마 생성.
+0003의 downgrade는 `ai_judgments`와 AI 알림을 삭제한다.
 0002의 downgrade는 `anomaly_alerts`, `detector_state`를 삭제하므로 데이터 보존 환경에서 실행하지 않는다. 기존 revision을 수정하지 않고 새 revision을 추가한다.
 `alembic revision --autogenerate -m "description"` 후 DDL을 검토한다.
 운영 환경의 동시 여러 API 시작은 별도 단일 migration 작업으로 분리해야 한다.

@@ -22,6 +22,12 @@ class DetectorSettings(BaseSettings):
     detect_failure_fixed: int = Field(10, ge=1)
     detect_hour_min_calls: int = Field(3, ge=1)
 
+    # AI 판단. 켜면 위 기준값 탐지 대신 AI가 평소 행동과 비교해 알림을 만든다.
+    ai_enabled: bool = False
+    ai_model: str = Field('claude-opus-5-5', min_length=1, max_length=64)
+    ai_min_calls: int = Field(5, ge=1)
+    ai_daily_limit: int = Field(200, ge=1)
+
     @model_validator(mode='after')
     def reachable(self):
         if self.detect_min_active_days > self.detect_baseline_days:

@@ -18,7 +18,7 @@ CFG = DetectorSettings(
     _env_file=None, detector_interval_seconds=30, detect_timezone='Asia/Seoul', detect_baseline_days=14,
     detect_min_active_windows=3, detect_min_active_days=2, detect_sigma=3,
     detect_call_floor=4, detect_call_fixed=6, detect_failure_floor=2, detect_failure_fixed=3,
-    detect_hour_min_calls=2,
+    detect_hour_min_calls=2, ai_min_calls=5, ai_daily_limit=200,
 )
 
 
@@ -29,16 +29,18 @@ def at(days: int, hour: int, minute: int = 0, second: int = 0) -> datetime:
 
 def add_logs(conn: Connection, start: datetime, n: int = 1, *, user: str = 'u1', agent: str = 'a1',
              status: str = 'success', error_code: str | None = None,
-             step: timedelta = timedelta(seconds=5), received_at: datetime | None = None) -> list[datetime]:
-    """start부터 step 간격으로 n건. 반환값은 각 로그의 timestamp."""
+             step: timedelta = timedelta(seconds=5), received_at: datetime | None = None,
+             tool: str = 'execute_sql', action: str = 'tool_call', metadata: dict | None = None) -> list[datetime]:
+    """start부터 step 간격으로 n건. 반환값은 각 로그의 timestamp.
+    action·metadata를 주지 않으면 SQL 분석이 없던 예전 Gateway의 로그와 같다."""
     if status != 'success' and error_code is None:
         error_code = 'TOOL_EXECUTION_FAILED' if status == 'failure' else 'NO_MATCHING_POLICY'
     rows = []
     for i in range(n):
         row = {'timestamp': start + i * step, 'user_id': user, 'agent_id': agent, 'session_id': 'test-session',
-               'request_id': uuid4(), 'sequence_no': next(_sequence), 'tool_name': 'execute_sql',
-               'action': 'tool_call', 'resource': 'mcp:dbhub', 'status': status, 'duration_ms': 10,
-               'error_code': error_code}
+               'request_id': uuid4(), 'sequence_no': next(_sequence), 'tool_name': tool,
+               'action': action, 'resource': 'mcp:dbhub', 'status': status, 'duration_ms': 10,
+               'error_code': error_code, 'metadata': metadata or {}}
         if received_at is not None:
             row['received_at'] = received_at
         rows.append(row)

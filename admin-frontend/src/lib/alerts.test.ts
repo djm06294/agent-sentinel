@@ -56,6 +56,14 @@ describe('알림 판단 근거 (문서 8절 문구)', () => {
   })
 })
 
+describe('AI 판단 알림', () => {
+  it('AI가 쓴 제목을 근거로 보여준다', () => {
+    const alert: Alert = { ...base, rule_id: 'AI_UNUSUAL', baseline: { ...base.baseline, type: 'ai', title: '도구 검색만 반복' } }
+    expect(evidence(alert)).toBe('도구 검색만 반복')
+    expect(evidence({ ...alert, baseline: { ...alert.baseline, title: '' } })).toBe('평소와 다른 행동')
+  })
+})
+
 describe('알림 목록 요청', () => {
   it('상태를 고르지 않으면 보내지 않는다', () => {
     expect(alertQueryString({ limit: 50, offset: 0 })).toBe('?limit=50&offset=0')

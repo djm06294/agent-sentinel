@@ -27,6 +27,7 @@ def test_defaults_match_spec():
         'detect_min_active_windows': 30, 'detect_min_active_days': 3, 'detect_sigma': 3.0,
         'detect_call_floor': 20, 'detect_call_fixed': 60, 'detect_failure_floor': 5,
         'detect_failure_fixed': 10, 'detect_hour_min_calls': 3,
+        'ai_enabled': False, 'ai_model': 'claude-opus-5-5', 'ai_min_calls': 5, 'ai_daily_limit': 200,
     }
 
 

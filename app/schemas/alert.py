@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-RuleId = Literal['CALL_SPIKE', 'FAILURE_SPIKE', 'UNUSUAL_HOUR']
+RuleId = Literal['CALL_SPIKE', 'FAILURE_SPIKE', 'UNUSUAL_HOUR', 'AI_UNUSUAL']
 AlertStatus = Literal['open', 'normal', 'suspicious']
 
 

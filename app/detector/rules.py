@@ -9,12 +9,14 @@ from app.detector.config import DetectorSettings
 CALL_SPIKE = 'CALL_SPIKE'
 FAILURE_SPIKE = 'FAILURE_SPIKE'
 UNUSUAL_HOUR = 'UNUSUAL_HOUR'
+AI_UNUSUAL = 'AI_UNUSUAL'  # AI가 평소와 다르다고 판단한 10분 구간 (ai_cycle.py)
 
 # 항목마다 세는 로그 (behavior_logs 별칭 l). 알림 상세의 근거 로그도 이 조건으로 다시 조회한다.
 COUNTED_SQL = {
     CALL_SPIKE: ALLOWED_SQL,
     FAILURE_SPIKE: f'{ALLOWED_SQL} AND {FAILURE_SQL}',
     UNUSUAL_HOUR: ALLOWED_SQL,
+    AI_UNUSUAL: ALLOWED_SQL,
 }
 
 

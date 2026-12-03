@@ -10,7 +10,7 @@ from sqlalchemy import CheckConstraint, func, insert, inspect, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 
-from app.db.models import AnomalyAlert, Base, DetectorState
+from app.db.models import AiJudgment, AnomalyAlert, Base, DetectorState
 
 pytestmark = pytest.mark.integration
 
@@ -136,6 +136,28 @@ def test_alert_constraints(connection, change, constraint):
 @pytest.mark.parametrize('status', ['normal', 'suspicious'])
 def test_alert_reviewed(connection, status):
     connection.execute(insert(AnomalyAlert).values(**alert(status=status, reviewed_at=START + timedelta(hours=1))))
+
+
+def test_ai_downgrade_keeps_other_alerts(connection):
+    connection.execute(insert(AnomalyAlert).values(**alert(rule_id='AI_UNUSUAL')))
+    connection.execute(insert(AnomalyAlert).values(**alert()))
+    command.downgrade(alembic_config(connection), '0002')
+    assert 'ai_judgments' not in schema(connection)[0]
+    assert [row.rule_id for row in connection.execute(select(AnomalyAlert.rule_id))] == ['CALL_SPIKE']
+    assert violated(connection, alert(rule_id='AI_UNUSUAL')) == 'ck_alert_rule'
+
+
+@pytest.mark.parametrize('change, constraint', [
+    ({'result': 'maybe'}, 'ck_judgment_result'), ({'verdict': None}, 'ck_judgment_verdict'),
+    ({'result': 'declined'}, 'ck_judgment_verdict'),
+])
+def test_judgment_constraints(connection, change, constraint):
+    values = {'user_id': 'u', 'agent_id': 'a', 'window_start': START, 'call_count': 5, 'result': 'usual',
+              'model': 'm', 'verdict': {'unusual': False}, 'input_tokens': 1, 'output_tokens': 1, **change}
+    with pytest.raises(IntegrityError) as caught:
+        with connection.begin_nested():
+            connection.execute(insert(AiJudgment).values(**values))
+    assert caught.value.orig.diag.constraint_name == constraint
 
 
 def test_detector_state_checkpoint(connection):

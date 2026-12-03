@@ -37,7 +37,8 @@ Base URL: `http://localhost:8000`. JSON 본문, Content-Type `application/json`.
     "tool_name": "db.query", "action": "read", "resource": "table:orders",
     "status": "success", "duration_ms": 12, "error_code": null,
     "metadata": {"result_count": 3, "rows_affected": null, "retry_count": null,
-                 "transport": "http", "resource_type": "table"}
+                 "transport": "http", "resource_type": "table",
+                 "request_bytes": null, "tables": null, "table_count": null}
   }
 }
 ```
