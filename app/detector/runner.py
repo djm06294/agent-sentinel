@@ -161,8 +161,9 @@ def train(history: History, detailed: bool, cfg: DetectorSettings) -> Trained | 
     choices.append(('basic', BASIC, history.windows))
     for name, features, windows in choices:
         if _sufficient(windows, cfg):
-            model = BehaviorModel(features, [w.values for _, w in windows], neighbors=cfg.model_neighbors,
-                                  quantile=cfg.model_quantile, min_score=cfg.model_min_score)
+            model = BehaviorModel(features, [w.values for _, w in windows], trees=cfg.model_trees,
+                                  samples=cfg.model_samples, quantile=cfg.model_quantile,
+                                  outside_limit=cfg.model_outside_limit)
             return Trained(model, name, len(windows), len({day for day, _ in windows}))
     return None
 
@@ -181,9 +182,12 @@ def model_evidence(verdict: Verdict, trained: Trained, day: date, cfg: DetectorS
         'active_windows': trained.active_windows, 'active_days': trained.active_days,
         'model': MODEL_NAME, 'features': trained.featureset,
         'score': round(verdict.score, 2), 'threshold': round(verdict.threshold, 2),
+        'isolation': round(verdict.isolation, 3), 'isolation_limit': round(verdict.isolation_limit, 3),
+        'outside': round(verdict.outside, 2), 'outside_limit': verdict.outside_limit,
         'severity': verdict.severity, 'title': title,
-        'reason': (f'평소 {trained.active_windows}개 구간으로 학습한 모델과 비교한 벗어남 점수 '
-                   f'{verdict.score:.1f}, 알림 기준 {verdict.threshold:.1f}.'),
+        'reason': (f'평소 {trained.active_windows}개 구간으로 학습한 모델과 비교한 벗어남 점수 {verdict.score:.1f} '
+                   f'(1을 넘으면 알림; 고립 점수 {verdict.isolation:.2f}/기준 {verdict.isolation_limit:.2f}, '
+                   f'범위 밖 점수 {verdict.outside:.1f}/기준 {verdict.outside_limit:g}).'),
         'differences': [d.as_dict() for d in verdict.differences],
     }
 

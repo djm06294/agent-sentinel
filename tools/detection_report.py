@@ -137,8 +137,9 @@ def _hours(hours: list[int]) -> str:
 def render(report: Report, cfg: DetectorSettings) -> str:
     lines = [f'기간 {report.since} ~ {report.until} ({cfg.detect_timezone}), 허용된 호출(success·failure)만',
              f'설정: 학습 기간 {cfg.detect_baseline_days}일, 학습 조건 {cfg.detect_min_active_windows}구간·'
-             f'{cfg.detect_min_active_days}일, 이웃 {cfg.model_neighbors}, 분위수 {cfg.model_quantile}, '
-             f'최소 점수 {cfg.model_min_score}, 기록 부족 시 고정 기준 호출 {cfg.detect_call_fixed}·'
+             f'{cfg.detect_min_active_days}일, Isolation Forest 트리 {cfg.model_trees}·표본 {cfg.model_samples}, '
+             f'고립 분위수 {cfg.model_quantile}, 범위 밖 기준 {cfg.model_outside_limit:g}, '
+             f'기록 부족 시 고정 기준 호출 {cfg.detect_call_fixed}·'
              f'실패 {cfg.detect_failure_fixed}', '',
              '[1] 주체별 평소 행동 (10분 구간당)']
     if not report.activity:

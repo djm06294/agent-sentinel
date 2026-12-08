@@ -82,7 +82,7 @@ DB는 길이·NOT NULL·PK·고유 순번·결과·시간 비용·metadata 크�
 - UNIQUE(rule_id, user_id, agent_id, window_start): 같은 항목·주체·구간 알림 1건, 탐지기 UPSERT 기준.
 - INDEX (window_start, alert_id): 목록 정렬. (status, window_start): 미판정 목록. (user_id, agent_id, status): 학습 데이터에서 뺄 구간 조회.
 
-`window_scores`(0003): 탐지기가 잰 10분 구간. 구간마다 1건(UNIQUE user_id, agent_id, window_start)이며 `call_count`, `result`(normal / anomalous / no_model), `score`, `threshold`(no_model이면 둘 다 null), `created_at`, `updated_at`. no_model은 평소 기록이 모자라 고정 기준으로만 본 구간이다. 호출 수가 바뀌면 다시 재고 이 행을 고친다.
+`window_scores`(0003): 탐지기가 잰 10분 구간. 구간마다 1건(UNIQUE user_id, agent_id, window_start)이며 `call_count`, `result`(normal / anomalous / no_model), `score`(벗어남 점수), `threshold`(1. 점수가 이를 넘으면 anomalous. no_model이면 둘 다 null), `created_at`, `updated_at`. no_model은 평소 기록이 모자라 고정 기준으로만 본 구간이다. 호출 수가 바뀌면 다시 재고 이 행을 고친다.
 
 0002의 `detector_state`(탐지기 체크포인트)는 0003에서 지웠다. 탐지기는 `window_scores`로 잰 구간을 기억한다.
 

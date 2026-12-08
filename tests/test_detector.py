@@ -44,9 +44,10 @@ def test_first_delete_makes_alert_once(connection, window):
     assert (alert.event_count, alert.threshold, alert.status) == (5, 1, 'open')
     assert (alert.first_event_at, alert.last_event_at) == (times[0], times[-1])
     base = alert.baseline
-    assert (base['type'], base['model'], base['features']) == ('model', 'knn-v1', 'sql')
+    assert (base['type'], base['model'], base['features']) == ('model', 'iforest-v1', 'sql')
     assert (base['active_windows'], base['active_days']) == (6, 3)
-    assert base['score'] > base['threshold'] == 3.0
+    assert base['score'] > base['threshold'] == 1.0
+    assert base['outside'] > base['outside_limit'] == 3.0 and 0 < base['isolation'] < 1
     assert {'aspect': '삭제(DELETE)', 'usual': '0건', 'current': '1건'} in base['differences']
     assert {d['aspect'] for d in base['differences']} >= {'바뀐 행(합계)', '바뀐 행(한 번 최대)'}
     assert base['title'].endswith('평소와 다름') and '학습한 모델' in base['reason']
@@ -63,7 +64,7 @@ def test_usual_window_is_recorded_as_normal(connection, window):
     add_logs(connection, window, 5, **READ)
     assert cycle(connection).scored == {'normal': 1}
     [score] = scores(connection)
-    assert score.result == 'normal' and score.score < score.threshold == 3.0
+    assert score.result == 'normal' and score.score <= score.threshold == 1.0
     assert alerts(connection) == []
 
 

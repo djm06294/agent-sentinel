@@ -1,21 +1,26 @@
 """평소 행동 학습 모델 (docs/ANOMALY_DETECTION.md 4절).
 
-주체(사용자·에이전트)마다 평소 10분 구간들의 특징을 학습하고, 새 구간이 그중 가장 비슷한 구간들과 얼마나
-다른지(벗어남 점수)를 잰다. k-최근접 이웃 거리 기반의 비지도 이상탐지다. 정상 기록만으로 학습하며 정답 표시가 필요 없다.
+주체(사용자·에이전트)마다 평소 10분 구간들의 특징을 학습하고, 새 구간이 평소와 얼마나 다른지 잰다.
+정상 기록만으로 학습하는 비지도 이상탐지이며 정답 표시가 필요 없다. 두 점수를 함께 본다.
 
-- 각 특징은 평소 값의 표준편차로 나눠 같은 눈금으로 맞춘다. 평소 늘 같던 값은 최소 단위(Feature.floor)로 나눈다.
-- 벗어남 점수 = 가장 가까운 평소 구간 k개까지의 평균 거리.
-- 알림 기준 = max(최소 점수, 평소 구간 각각을 나머지로 잰 점수의 상위 분위수). 평소 변동이 큰 주체는 기준도 높다.
+- 고립 점수 (Isolation Forest, scikit-learn): 평소 값들 사이에서 드문 조합일수록 높다(0~1).
+  알림 기준 = max(0.5, 평소 구간 고립 점수의 상위 분위수).
+- 범위 밖 점수: 특징마다 평소 최솟값~최댓값을 벗어난 만큼을 평소 표준편차(평소 늘 같던 값은 최소 단위)로 나눠 합친 길이.
+  Isolation Forest는 평소 범위 안에서만 나누므로, 평소보다 훨씬 큰 값이나 처음 보는 값(첫 DELETE 등)은
+  고립 점수가 높아지지 않는다. 이 점수가 그 경우를 잡는다.
+- 벗어남 점수 = max(고립 점수 ÷ 고립 기준, 범위 밖 점수 ÷ 범위 밖 기준). 1을 넘으면 알림.
 """
 import math
 import statistics
 from dataclasses import dataclass
 
 import numpy as np
+from sklearn.ensemble import IsolationForest
 
 from app.detector.features import Feature
 
-MODEL_NAME = 'knn-v1'
+MODEL_NAME = 'iforest-v1'
+ISOLATION_FLOOR = 0.5  # 고립 점수 0.5 이하는 뚜렷한 이상이 아니다 (Isolation Forest 원 논문 기준)
 EXPLAIN_MIN = 1.0  # 이 이상 다른 특징만 "다른 점"으로 보여 준다 (최소 단위 기준)
 MAX_DIFFERENCES = 3
 
@@ -37,10 +42,24 @@ def severity(ratio: float) -> str:
 
 @dataclass(frozen=True)
 class Verdict:
-    score: float
-    threshold: float
-    anomalous: bool
+    isolation: float          # 고립 점수 (0~1)
+    isolation_limit: float    # 고립 기준
+    outside: float            # 범위 밖 점수
+    outside_limit: float      # 범위 밖 기준
     differences: list[Difference]
+
+    @property
+    def score(self) -> float:
+        """벗어남 점수: 두 점수를 각 기준으로 나눈 값 중 큰 것. 1을 넘으면 알림."""
+        return max(self.isolation / self.isolation_limit, self.outside / self.outside_limit)
+
+    @property
+    def threshold(self) -> float:
+        return 1.0
+
+    @property
+    def anomalous(self) -> bool:
+        return self.score > self.threshold
 
     @property
     def severity(self) -> str:
@@ -60,11 +79,12 @@ def _number(value: float, unit: str) -> str:
 
 class BehaviorModel:
     def __init__(self, features: tuple[Feature, ...], windows: list[dict[str, float]], *,
-                 neighbors: int, quantile: float, min_score: float):
+                 trees: int, samples: int, quantile: float, outside_limit: float):
         if len(windows) < 2:
             raise ValueError('at least two windows are required')
         self.features = features
         self.windows = windows
+        self.outside_limit = outside_limit
         # 특징 하나가 열 1개(개수) 또는 2개(시각)로 바뀐다
         self.spans: list[slice] = []
         floors: list[float] = []
@@ -75,25 +95,24 @@ class BehaviorModel:
         raw = np.array([self._row(w) for w in windows])
         self.scale = np.maximum(raw.std(axis=0), np.array(floors))
         self.points = raw / self.scale
-        self.k = max(1, min(neighbors, len(windows) - 1))
-        self.threshold = max(min_score, float(np.quantile(self._training_scores(), quantile)))
+        self.low, self.high = self.points.min(axis=0), self.points.max(axis=0)
+        # 같은 입력이면 같은 결과가 나오도록 난수를 고정한다
+        self.forest = IsolationForest(n_estimators=trees, max_samples=min(samples, len(windows)),
+                                      random_state=0).fit(self.points)
+        usual = -self.forest.score_samples(self.points)
+        self.isolation_limit = max(ISOLATION_FLOOR, float(np.quantile(usual, quantile)))
 
     def _row(self, values: dict[str, float]) -> list[float]:
         return [c for f in self.features for c in _columns(f, values[f.name])]
 
-    def _training_scores(self) -> np.ndarray:
-        """평소 구간 각각을 나머지 구간으로 잰 벗어남 점수 (자기 자신 제외)."""
-        squared = (self.points ** 2).sum(axis=1)
-        distances = np.sqrt(np.clip(squared[:, None] + squared[None, :] - 2 * self.points @ self.points.T, 0, None))
-        np.fill_diagonal(distances, np.inf)
-        return np.sort(distances, axis=1)[:, :self.k].mean(axis=1)
-
     def judge(self, values: dict[str, float]) -> Verdict:
         point = np.array(self._row(values)) / self.scale
-        distances = np.sqrt(((self.points - point) ** 2).sum(axis=1))
-        score = float(np.sort(distances)[:self.k].mean())
-        nearest = self.points[int(np.argmin(distances))]
-        return Verdict(score, self.threshold, score > self.threshold, self._explain(values, point - nearest))
+        isolation = float(-self.forest.score_samples(point[None, :])[0])
+        beyond = np.maximum(0.0, np.maximum(point - self.high, self.low - point))
+        outside = float(np.linalg.norm(beyond))
+        nearest = self.points[int(np.argmin(((self.points - point) ** 2).sum(axis=1)))]
+        return Verdict(isolation, self.isolation_limit, outside, self.outside_limit,
+                       self._explain(values, point - nearest))
 
     def _explain(self, values: dict[str, float], gap: np.ndarray) -> list[Difference]:
         """가장 비슷한 평소 구간과 가장 크게 다른 특징. 표시 값은 평소 구간 전체의 분포로 쓴다."""

@@ -19,7 +19,7 @@ def usual(i: int) -> dict[str, float]:
 
 
 def model(windows=None, features=FEATURES, **options) -> BehaviorModel:
-    settings = {'neighbors': 5, 'quantile': 0.99, 'min_score': 3.0, **options}
+    settings = {'trees': 200, 'samples': 256, 'quantile': 0.99, 'outside_limit': 3.0, **options}
     return BehaviorModel(features, windows or [usual(i) for i in range(40)], **settings)
 
 
@@ -30,15 +30,23 @@ def aspects(verdict: Verdict) -> list[str]:
 def test_new_mix_of_usual_values_is_normal():
     verdict = model().judge(usual(101))  # 학습에 없던 조합이지만 값 하나하나는 평소 범위
     assert not verdict.anomalous
-    assert verdict.score < verdict.threshold == 3.0
+    assert verdict.outside == 0 and verdict.score < verdict.threshold == 1.0
 
 
 def test_first_ever_delete_is_anomalous():
     window = {**usual(4), 'sql_delete': 1, 'rows_changed': 1, 'rows_changed_max': 1}
     verdict = model().judge(window)
-    assert verdict.anomalous
+    assert verdict.anomalous and verdict.outside > verdict.outside_limit
     assert aspects(verdict)[0] == '삭제(DELETE)'
     assert verdict.differences[0].as_dict() == {'aspect': '삭제(DELETE)', 'usual': '0건', 'current': '1건'}
+
+
+def test_isolation_forest_alone_misses_values_never_seen():
+    """Isolation Forest는 평소 범위 안에서만 나누므로 처음 보는 값은 고립 점수로 못 잡는다. 범위 밖 점수가 잡는다."""
+    window = {**usual(4), 'sql_delete': 1, 'rows_changed': 500, 'rows_changed_max': 500}
+    verdict = model(outside_limit=100).judge(window)
+    assert verdict.isolation < verdict.isolation_limit and not verdict.anomalous
+    assert model().judge(window).anomalous
 
 
 def test_unusual_hour_is_anomalous_and_explained():
@@ -60,13 +68,16 @@ def test_small_changes_do_not_alert():
     assert not verdict.anomalous
 
 
-def test_threshold_follows_usual_spread():
-    """알림 기준은 평소 구간끼리의 점수 분포에서 정한다. 최소 점수보다 낮아지지는 않는다."""
+def test_isolation_limit_follows_usual_spread():
+    """고립 기준은 평소 구간의 고립 점수 분포에서 정하고, 0.5보다 낮아지지 않는다."""
     windows = [usual(i) for i in range(40)]
-    assert model(windows, min_score=0.01).threshold > 0.01
-    assert model(windows, min_score=3.0).threshold == 3.0
-    spread = [{**w, 'calls': 1 + (i * 37) % 200, 'sql_read': 1 + (i * 37) % 200} for i, w in enumerate(windows)]
-    assert model(spread, min_score=0.01).threshold > model(windows, min_score=0.01).threshold
+    limits = [model(windows, quantile=q).isolation_limit for q in (0.5, 0.9, 1.0)]
+    assert 0.5 <= limits[0] < limits[1] < limits[2]
+
+
+def test_same_input_gives_same_score():
+    window = {**usual(3), 'calls': 30, 'sql_read': 30}
+    assert model().judge(window) == model().judge(window)
 
 
 def test_basic_features_ignore_sql_values():
@@ -75,15 +86,17 @@ def test_basic_features_ignore_sql_values():
     assert basic.judge({**usual(4), 'calls': 80}).anomalous
 
 
-def test_neighbors_are_limited_by_training_size():
-    assert model([usual(0), usual(1)]).k == 1
+def test_needs_two_windows():
+    assert not model([usual(0), usual(1)]).judge(usual(0)).anomalous
     with pytest.raises(ValueError):
         model([usual(0)])
 
 
-@pytest.mark.parametrize('score, severity', [(3.1, 'low'), (4.5, 'medium'), (6.0, 'high')])
-def test_severity(score, severity):
-    assert Verdict(score, 3.0, True, []).severity == severity
+@pytest.mark.parametrize('isolation, outside, score, severity', [
+    (0.55, 3.3, 1.1, 'low'), (0.4, 4.5, 1.5, 'medium'), (1.0, 0.0, 2.0, 'high')])
+def test_score_and_severity(isolation, outside, score, severity):
+    verdict = Verdict(isolation, 0.5, outside, 3.0, [])
+    assert verdict.score == pytest.approx(score) and verdict.anomalous and verdict.severity == severity
 
 
 def row(action='read', *, tool='execute_sql', failed=False, ms=10, **meta):

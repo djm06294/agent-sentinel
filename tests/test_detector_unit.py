@@ -17,15 +17,15 @@ def test_defaults_match_spec():
     assert DEFAULT.model_dump() == {
         'detector_interval_seconds': 30, 'detect_timezone': 'Asia/Seoul', 'detect_lookback_hours': 48,
         'detect_baseline_days': 14, 'detect_min_active_windows': 30, 'detect_min_active_days': 3,
-        'model_neighbors': 5, 'model_quantile': 0.99, 'model_min_score': 3.0,
+        'model_trees': 200, 'model_samples': 256, 'model_quantile': 0.99, 'model_outside_limit': 3.0,
         'detect_call_fixed': 60, 'detect_failure_fixed': 10,
     }
 
 
 @pytest.mark.parametrize('change', [
     {'detector_interval_seconds': 0}, {'detect_timezone': ''}, {'detect_lookback_hours': 0},
-    {'detect_baseline_days': 0}, {'detect_min_active_days': 15}, {'model_neighbors': 0},
-    {'model_quantile': 0.3}, {'model_min_score': 0}, {'detect_call_fixed': 0}, {'detect_failure_fixed': '3.5'},
+    {'detect_baseline_days': 0}, {'detect_min_active_days': 15}, {'model_trees': 5},
+    {'model_samples': 8}, {'model_quantile': 0.3}, {'model_outside_limit': 0}, {'detect_call_fixed': 0}, {'detect_failure_fixed': '3.5'},
 ])
 def test_invalid_settings(change):
     with pytest.raises(ValidationError):
@@ -36,6 +36,7 @@ def test_environment(monkeypatch):
     monkeypatch.setenv('DETECT_LOOKBACK_HOURS', '')  # Compose가 미설정 값을 빈 문자열로 넘긴다
     monkeypatch.setenv('DETECT_CALL_FIXED', '7')
     monkeypatch.setenv('DETECT_METHOD', 'rules')  # 없어진 설정은 무시한다
+    monkeypatch.setenv('MODEL_NEIGHBORS', '5')
     cfg = DetectorSettings(_env_file=None)
     assert (cfg.detect_lookback_hours, cfg.detect_call_fixed) == (48, 7)
 

@@ -25,7 +25,7 @@ def test_report(connection):
     assert (activity.days, activity.windows, activity.call_max, activity.failure_max) == (4, 7, 5, 0)
     assert ('u3', 'a1') not in report.activity
     u1, u2 = report.scores[('u1', 'a1')], report.scores[('u2', 'a1')]
-    assert (u1.normal, u1.anomalous, u1.no_model, u1.threshold_p50) == (0, 1, 0, 3.0)
+    assert (u1.normal, u1.anomalous, u1.no_model, u1.threshold_p50) == (0, 1, 0, 1.0)
     assert (u2.no_model, u2.score_max) == (1, None)
     assert report.alerts[('u1', 'a1')][day] == {'BEHAVIOR_ANOMALY': {'open': 1}}
 
