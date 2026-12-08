@@ -17,7 +17,8 @@
     "node": ">=22.5.0"
   },
   "dependencies": {
-    "@bytebase/dbhub": "1.5.0"
+    "@bytebase/dbhub": "1.5.0",
+    "libpg-query": "18.3.0"
   },
   "devDependencies": {
     "@types/node": "24.19.2",

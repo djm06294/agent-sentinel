@@ -29,7 +29,7 @@ class AgentUser(Timestamps, Base):
     department: Mapped[str | None] = mapped_column(String(100))
     # 이 사용자가 쓸 수 있는 에이전트 종류(agent.id) 목록. 목록에 없는 에이전트로 오면 정책과 상관없이 차단.
     agent_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
-    # TODO(T-03 토큰 발급): opaque token의 해시만 저장. 발급·폐기 API는 인증 작업 때 추가.
+    # 토큰 원문은 저장하지 않고 SHA-256 해시만 둔다. 발급·폐기는 routes.py의 /token 경로.
     token_hash: Mapped[str | None] = mapped_column(String(128))
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
 

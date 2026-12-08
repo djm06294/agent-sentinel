@@ -1,0 +1,812 @@
+<title>Agent Sentinel 구성도</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+:root{
+  /* Layout: one reading column (max 1180px); wide figures and tables scroll inside their own frame on phones */
+  --bg:#F3F5F8; --surface:#FFFFFF; --surface-2:#EBEFF4; --fg:#131A23; --muted:#5A6573; --line:#C9D1DB;
+  --mcp:#2460C8; --mcp-soft:#E6EEFB; --pol:#7646C2; --pol-soft:#EFE8FA;
+  --log:#0D7F62; --log-soft:#E1F2EC; --deny:#C03535; --deny-soft:#FBE8E8; --plan:#8892A1; --code:#EEF1F5;
+  --sans:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --mono:"IBM Plex Mono","IBM Plex Sans KR",ui-monospace,"Cascadia Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0D1117; --surface:#151B23; --surface-2:#1C242E; --fg:#E4E9EF; --muted:#98A4B2; --line:#323E4C;
+  --mcp:#6FA3FF; --mcp-soft:#17263F; --pol:#B694F3; --pol-soft:#271E3C;
+  --log:#3DC59C; --log-soft:#112F28; --deny:#F07272; --deny-soft:#3A1C1F; --plan:#717C8C; --code:#10161D;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0D1117; --surface:#151B23; --surface-2:#1C242E; --fg:#E4E9EF; --muted:#98A4B2; --line:#323E4C;
+  --mcp:#6FA3FF; --mcp-soft:#17263F; --pol:#B694F3; --pol-soft:#271E3C;
+  --log:#3DC59C; --log-soft:#112F28; --deny:#F07272; --deny-soft:#3A1C1F; --plan:#717C8C; --code:#10161D;
+  color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.65}
+.wrap{max-width:1180px;margin:0 auto;padding-block:40px 88px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+code,pre,.mono{font-family:var(--mono)}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--mcp);outline-offset:2px;border-radius:3px}
+.eyebrow{font:500 12px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.25;font-weight:700;margin:0;text-wrap:balance;letter-spacing:-.01em}
+.lede{max-width:68ch;font-size:16px;margin:14px 0 0}
+.meta{font:12.5px/1.5 var(--mono);color:var(--muted);margin:12px 0 0}
+.toc{display:flex;flex-wrap:wrap;gap:6px 18px;margin:28px 0 0;padding-block:12px;border-block:1px solid var(--line);font-size:13.5px}
+.toc a{color:var(--muted);text-decoration:none}
+.toc a:hover{color:var(--fg);text-decoration:underline;text-underline-offset:3px}
+.flows{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px 28px;margin:28px 0 0}
+.flow{min-width:0}
+.flow h3{display:flex;align-items:center;gap:10px;font-size:14.5px;margin:0 0 4px}
+.flow p{margin:0;font-size:14px;color:var(--muted)}
+.sw{display:inline-block;width:28px;height:0;border-top:2.5px solid}
+.sw.mcp{border-color:var(--mcp)}.sw.pol{border-color:var(--pol)}.sw.log{border-color:var(--log)}.sw.plan{border-color:var(--plan);border-top-style:dashed}
+section{margin-top:60px;scroll-margin-top:16px}
+h2{font-size:21px;line-height:1.35;margin:0;text-wrap:balance}
+h2 + p,.desc{max-width:72ch;color:var(--muted);margin:8px 0 0;font-size:14.5px}
+.fig{margin:18px 0 0;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+.fig .scroll{overflow-x:auto;padding:16px}
+.fig figcaption{padding:12px 16px 14px;border-top:1px solid var(--line);font-size:13.5px;color:var(--muted)}
+.fig figcaption b{color:var(--fg);font-weight:600}
+svg.dg{display:block;width:100%;height:auto;min-width:var(--minw,900px)}
+/* svg text */
+.dg text{font-family:var(--sans)}
+.dg .tk{font:500 10px var(--mono);letter-spacing:.06em;fill:var(--muted)}
+.dg .tt{font-size:14px;font-weight:600;fill:var(--fg)}
+.dg .tt.sm{font-size:13px}
+.dg .tt.lg{font-size:16.5px;font-weight:700}
+.dg .tt.mono{font-family:var(--mono);font-size:12px}
+.dg .ts{font-size:11.5px;fill:var(--muted)}
+.dg .tm{font:11px var(--mono);fill:var(--fg)}
+.dg .tm.b{font-weight:600}
+.dg .tn{font-size:11.5px;fill:var(--fg)}
+.dg .box{fill:var(--bg);stroke:var(--line);stroke-width:1.2}
+.dg .gw{fill:var(--surface-2);stroke:var(--fg);stroke-width:1.4}
+.dg .mod{fill:var(--surface);stroke:var(--line);stroke-width:1.2}
+.dg .mod-pol{fill:var(--pol-soft);stroke:var(--pol);stroke-width:1.2}
+.dg .mod-log{fill:var(--log-soft);stroke:var(--log);stroke-width:1.2}
+.dg .mod-mcp{fill:var(--mcp-soft);stroke:var(--mcp);stroke-width:1.2}
+.dg .mod-deny{fill:var(--deny-soft);stroke:var(--deny);stroke-width:1.2}
+.dg .plan{fill:var(--surface);stroke:var(--plan);stroke-width:1.3;stroke-dasharray:5 4}
+.dg .e{fill:none;stroke-width:1.8;stroke-linejoin:round}
+.dg .e-mcp{stroke:var(--mcp)}.dg .e-pol{stroke:var(--pol)}.dg .e-log{stroke:var(--log)}
+.dg .e-plan{stroke:var(--plan)}.dg .e-neu{stroke:var(--muted)}.dg .e-deny{stroke:var(--deny)}
+.dg .dash{stroke-dasharray:6 5}
+.dg .ah-mcp{fill:var(--mcp)}.dg .ah-pol{fill:var(--pol)}.dg .ah-log{fill:var(--log)}
+.dg .ah-plan{fill:var(--plan)}.dg .ah-neu{fill:var(--muted)}.dg .ah-deny{fill:var(--deny)}
+.dg .lbl{font-size:11.5px;font-weight:500;paint-order:stroke fill;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round}
+.dg .lbl.mono{font-family:var(--mono);font-size:11px}
+.dg .lbl.h2{stroke:var(--surface-2)}
+.dg .lbl-mcp{fill:var(--mcp)}.dg .lbl-pol{fill:var(--pol)}.dg .lbl-log{fill:var(--log)}
+.dg .lbl-plan{fill:var(--muted)}.dg .lbl-neu{fill:var(--muted)}.dg .lbl-deny{fill:var(--deny)}
+.dg .bd circle{fill:var(--surface);stroke-width:1.6}
+.dg .bd text{font:600 10.5px var(--mono)}
+.dg .bd-mcp circle{stroke:var(--mcp)}.dg .bd-mcp text{fill:var(--mcp)}
+.dg .bd-pol circle{stroke:var(--pol)}.dg .bd-pol text{fill:var(--pol)}
+.dg .bd-log circle{stroke:var(--log)}.dg .bd-log text{fill:var(--log)}
+.dg .bd-plan circle{stroke:var(--plan)}.dg .bd-plan text{fill:var(--muted)}
+.dg .bd-neu circle{stroke:var(--muted)}.dg .bd-neu text{fill:var(--muted)}
+.dg .bd-deny circle{stroke:var(--deny)}.dg .bd-deny text{fill:var(--deny)}
+.dg .life{stroke:var(--line);stroke-width:1.2;stroke-dasharray:3 4;fill:none}
+.dg .note{fill:var(--surface-2);stroke:var(--line)}
+.dg .note-log{fill:var(--log-soft);stroke:var(--log)}.dg .note-pol{fill:var(--pol-soft);stroke:var(--pol)}
+.dg .note-mcp{fill:var(--mcp-soft);stroke:var(--mcp)}
+.dg .frame{fill:none;stroke:var(--muted);stroke-width:1.1}
+.dg .sep{fill:none;stroke:var(--muted);stroke-width:1.1;stroke-dasharray:6 4}
+.dg .tab{fill:var(--log-soft);stroke:var(--log)}
+.dg .tab-deny{fill:var(--deny-soft);stroke:var(--deny)}
+.dg .tab-t{font-size:11.5px;font-weight:600;fill:var(--log)}
+.dg .tab-t-deny{fill:var(--deny)}
+.dg .pill-deny{fill:var(--deny-soft);stroke:var(--deny);stroke-width:1.2}
+.dg .pill-allow{fill:var(--log-soft);stroke:var(--log);stroke-width:1.2}
+.dg .t-deny{font:600 12.5px var(--mono);fill:var(--deny)}
+.dg .t-allow{font:600 12.5px var(--mono);fill:var(--log)}
+.dg .grp{fill:none;stroke:var(--line);stroke-width:1.2;stroke-dasharray:3 4}
+.dg .thead{fill:var(--surface-2)}
+.dg .sep2{stroke:var(--line);stroke-width:1.2;fill:none}
+.dg .sep3{stroke:var(--line);stroke-width:.6;fill:none;opacity:.8}
+/* tables */
+.tablewrap{margin:18px 0 0;overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13.5px;line-height:1.55}
+table.wide{min-width:1060px;table-layout:fixed}
+table.mid{min-width:640px}
+th{font:500 11.5px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);text-align:left;padding:10px 12px;white-space:nowrap}
+td{padding:11px 12px;vertical-align:top;border-top:1px solid var(--line)}
+td code{white-space:normal!important;overflow-wrap:anywhere}
+td code,p code,li code{font-size:12px;background:var(--code);border:1px solid var(--line);padding:0 4px;border-radius:4px;white-space:nowrap}
+td.route{font-weight:600}
+td small,.dim{color:var(--muted)}
+.n{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 4px;border:1.6px solid currentColor;border-radius:11px;font:600 11px var(--mono);box-sizing:border-box;white-space:nowrap}
+.n.mcp{color:var(--mcp)}.n.pol{color:var(--pol)}.n.log{color:var(--log)}.n.plan{color:var(--muted);border-style:dashed}.n.neu{color:var(--muted)}.n.deny{color:var(--deny)}
+tr.plan td{color:var(--muted)}
+.tag{display:inline-block;font:500 11px var(--mono);padding:1px 7px;border-radius:999px;border:1px solid currentColor;margin-right:4px}
+.tag.deny{color:var(--deny)}.tag.fail{color:var(--muted)}
+/* sequence steps */
+.steps{list-style:none;padding:0;margin:18px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:10px 28px}
+.steps li{display:grid;grid-template-columns:60px 1fr;gap:10px;font-size:14px;min-width:0}
+.steps li .n{justify-self:start}
+/* formats */
+.formats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:18px;margin:18px 0 0}
+.fmt{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px 16px;display:flex;flex-direction:column;gap:10px}
+.fmt h3{margin:0;font-size:14.5px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fmt .route{font:12px var(--mono);color:var(--muted);font-weight:400}
+.fmt p{margin:0;font-size:13.5px;color:var(--muted)}
+pre{margin:0;background:var(--code);border:1px solid var(--line);border-radius:8px;padding:12px 14px;font-size:12px;line-height:1.6;overflow-x:auto;color:var(--fg)}
+pre .c{color:var(--muted)}
+pre .k{color:var(--mcp)}
+.callout{margin:18px 0 0;padding:14px 18px;background:var(--log-soft);border:1px solid var(--log);border-radius:10px;font-size:14px}
+.callout h3{margin:0 0 6px;font-size:14.5px;color:var(--log)}
+.callout ul{margin:0;padding-left:18px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:18px}
+.two > *{min-width:0}
+.gaps{list-style:none;padding:0;margin:18px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px 28px}
+.gaps li{font-size:14px;padding-left:16px;position:relative;min-width:0}
+.gaps li::before{content:"";position:absolute;left:0;top:.62em;width:8px;height:0;border-top:2px dashed var(--plan)}
+.gaps b{display:block}
+.gaps span{color:var(--muted)}
+footer{margin-top:64px;padding-top:14px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+@media (prefers-reduced-motion: reduce){*{scroll-behavior:auto!important}}
+html{scroll-behavior:smooth}
+</style>
+<div class="wrap">
+<header>
+  <p class="eyebrow">mcp-gateway · app · admin-backend · admin-frontend</p>
+  <h1>Agent Sentinel 구성도</h1>
+  <p class="lede">AI 에이전트(Claude Code)가 데이터베이스에 보내는 명령을 MCP Gateway가 중간에서 받아, 관리자가 정한 정책으로 허용·차단하고 모든 호출을 행동 로그로 남기는 구조입니다. 구성요소, 연결, 주고받는 데이터와 형식을 코드 기준으로 그렸습니다.</p>
+  <p class="meta">main · e0b4e2b 기준 · 2026-12-01</p>
+  <nav class="toc" aria-label="목차">
+    <a href="#map">전체 구성</a><a href="#links">연결 상세</a><a href="#sequence">호출 1건의 흐름</a>
+    <a href="#formats">데이터 형식</a><a href="#delivery">로그 전송</a><a href="#policy">정책 판정</a>
+    <a href="#model">데이터 모델</a><a href="#runtime">실행 구성</a><a href="#gaps">준비 중</a>
+  </nav>
+  <div class="flows">
+    <div class="flow"><h3><span class="sw mcp"></span>요청 경로</h3><p>Claude Code → Gateway → DBHub → 업무 DB. 메시지는 원문 그대로 오간다.</p></div>
+    <div class="flow"><h3><span class="sw pol"></span>접근 통제</h3><p>Gateway가 tools/call마다 Admin API에 허용 여부를 묻는다. 관리자는 콘솔에서 정책을 관리한다.</p></div>
+    <div class="flow"><h3><span class="sw log"></span>행동 기록</h3><p>원문은 로컬 파일에만 남기고, 원문을 뺀 행동 이벤트만 Log API를 거쳐 PostgreSQL에 저장한다.</p></div>
+  </div>
+</header>
+
+<section id="map">
+  <h2>전체 구성</h2>
+  <p>Gateway가 모든 연결의 중심입니다. 번호는 아래 연결 상세 표의 행 번호와 같습니다.</p>
+  <figure class="fig"><div class="scroll"><svg class="dg" viewBox="0 0 1250 812" role="img" aria-label="Agent Sentinel 전체 구성: Claude Code의 요청이 MCP Gateway의 정책 확인을 거쳐 DBHub와 업무 DB로 가고, Gateway는 원문을 로컬 디스크에, 정규화된 행동 이벤트를 Log API를 거쳐 PostgreSQL에 저장한다." style="--minw:980px" xmlns="http://www.w3.org/2000/svg"><defs><marker id="m-mcp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-mcp"/></marker><marker id="m-pol" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-pol"/></marker><marker id="m-log" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-log"/></marker><marker id="m-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-plan"/></marker><marker id="m-neu" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-neu"/></marker><marker id="m-deny" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-deny"/></marker></defs><rect x="20" y="50" width="190" height="105" rx="8" class="box"/>
+<text x="32" y="68" class="tk">BROWSER · VITE :5173</text>
+<text x="32" y="88" class="tt">관리자 콘솔</text>
+<text x="32" y="106" class="ts">admin-frontend/</text>
+<text x="32" y="122" class="ts">정책·사용자·에이전트·서버</text>
+<text x="32" y="138" class="ts">로그·알림 화면: 준비 중</text>
+<rect x="510" y="50" width="210" height="105" rx="8" class="box"/>
+<text x="522" y="68" class="tk">FASTAPI · 127.0.0.1:8001</text>
+<text x="522" y="88" class="tt">Admin API</text>
+<text x="522" y="106" class="ts">admin-backend/ · admin-api</text>
+<text x="522" y="122" class="ts">관리 REST + 정책 확인</text>
+<text x="522" y="138" class="ts">인증 없음 (T-03 예정)</text>
+<path d="M810,54 V154 A95.0,9 0 0 0 1000,154 V54 A95.0,9 0 0 0 810,54 Z" class="box"/>
+<ellipse cx="905.0" cy="54" rx="95.0" ry="9" class="box"/>
+<text x="822" y="77" class="tk">POSTGRES 17 · control-db</text>
+<text x="822" y="97" class="tt">control_db</text>
+<text x="822" y="115" class="ts">agent_user · agent</text>
+<text x="822" y="131" class="ts">target_server</text>
+<text x="822" y="147" class="ts">access_policy</text>
+<rect x="1050" y="50" width="180" height="112" rx="8" class="box"/>
+<text x="1064" y="72" class="tt sm">선 색 = 흐름</text>
+<path d="M1064,92 L1094,92" class="e e-mcp"/>
+<text x="1102" y="96" class="ts">MCP 요청·응답</text>
+<path d="M1064,110 L1094,110" class="e e-pol"/>
+<text x="1102" y="114" class="ts">정책·관리</text>
+<path d="M1064,128 L1094,128" class="e e-log"/>
+<text x="1102" y="132" class="ts">기록·행동 로그</text>
+<path d="M1064,146 L1094,146" class="e e-plan dash"/>
+<text x="1102" y="150" class="ts">준비 중 (미구현)</text>
+<rect x="20" y="360" width="190" height="100" rx="8" class="box"/>
+<text x="32" y="378" class="tk">MCP CLIENT</text>
+<text x="32" y="398" class="tt">Claude Code</text>
+<text x="32" y="416" class="ts">AI 에이전트</text>
+<text x="32" y="432" class="ts">claude mcp add로 등록</text>
+<text x="32" y="448" class="ts">Gateway를 직접 실행</text>
+<rect x="270" y="220" width="460" height="400" rx="12" class="gw"/>
+<text x="290" y="242" class="tk">NODE.JS ≥ 22.5 · mcp-gateway/</text>
+<text x="290" y="263" class="tt lg">MCP Gateway</text>
+<rect x="290" y="285" width="215" height="66" rx="8" class="mod"/>
+<text x="302" y="307" class="tt sm">실행 컨텍스트</text>
+<text x="302" y="325" class="ts">session_id: 실행마다 새 UUID</text>
+<text x="302" y="341" class="ts">user_id · agent_id · database</text>
+<rect x="520" y="285" width="190" height="66" rx="8" class="mod-pol"/>
+<text x="532" y="307" class="tt sm">PolicyGate</text>
+<text x="532" y="325" class="ts">ALLOW → DBHub로 전달</text>
+<text x="532" y="341" class="ts">DENY → 차단 응답 반환</text>
+<rect x="290" y="375" width="420" height="66" rx="8" class="mod-mcp"/>
+<text x="302" y="397" class="tt sm">stdio 중계 · forward()</text>
+<text x="302" y="415" class="ts">메시지 1개 = JSON 1줄 · 요청은 받은 순서대로 처리</text>
+<text x="302" y="431" class="ts">stdout은 MCP 전용 · Gateway 진단 출력은 stderr</text>
+<rect x="290" y="465" width="125" height="62" rx="8" class="mod"/>
+<text x="302" y="487" class="tt sm">RawLogger</text>
+<text x="302" y="505" class="ts">모든 줄 원문</text>
+<text x="302" y="521" class="ts">세션·정책 결정</text>
+<rect x="437" y="465" width="125" height="62" rx="8" class="mod-log"/>
+<text x="449" y="487" class="tt sm">BehaviorLogger</text>
+<text x="449" y="505" class="ts">요청·응답 매칭</text>
+<text x="449" y="521" class="ts">행동 이벤트 생성</text>
+<rect x="585" y="465" width="125" height="62" rx="8" class="mod-log"/>
+<text x="597" y="487" class="tt sm">EventOutbox</text>
+<text x="597" y="505" class="ts">디스크 대기열</text>
+<text x="597" y="521" class="ts">HTTP 전송·재시도</text>
+<path d="M560,375 L560,352" class="e e-neu" marker-end="url(#m-neu)"/>
+<text x="567" y="368" class="lbl lbl-neu mono h2">tools/call</text>
+<path d="M352,441 L352,464" class="e e-neu" marker-end="url(#m-neu)"/>
+<path d="M499,441 L499,464" class="e e-neu" marker-end="url(#m-neu)"/>
+<path d="M562,496 L584,496" class="e e-neu" marker-end="url(#m-neu)"/>
+<text x="290" y="556" class="ts">정책 확인 켜기: GATEWAY_POLICY_API_URL</text>
+<text x="290" y="574" class="ts">행동 로그 끄기: GATEWAY_LOG_ENABLED=false</text>
+<text x="290" y="592" class="ts">미응답 120초 → 타임아웃으로 기록</text>
+<text x="290" y="610" class="ts">동시에 추적하는 호출 최대 1000건</text>
+<rect x="800" y="290" width="190" height="160" rx="8" class="box"/>
+<text x="812" y="308" class="tk">자식 프로세스 · STDIO</text>
+<text x="812" y="328" class="tt">DBHub 1.5.0</text>
+<text x="812" y="346" class="ts">@bytebase/dbhub 고정 버전</text>
+<text x="812" y="362" class="ts">도구 execute_sql</text>
+<text x="812" y="378" class="ts">도구 search_objects</text>
+<text x="812" y="394" class="ts">Gateway 인자 그대로 받음</text>
+<path d="M1060,309 V431 A82.5,9 0 0 0 1225,431 V309 A82.5,9 0 0 0 1060,309 Z" class="box"/>
+<ellipse cx="1142.5" cy="309" rx="82.5" ry="9" class="box"/>
+<text x="1072" y="332" class="tk">대상 DB</text>
+<text x="1072" y="352" class="tt">PostgreSQL</text>
+<text x="1072" y="370" class="ts">--dsn으로 지정</text>
+<text x="1072" y="386" class="ts">--demo: 내장 SQLite</text>
+<text x="1072" y="402" class="ts">팀 서비스와 별개</text>
+<rect x="20" y="560" width="190" height="240" rx="8" class="box"/>
+<text x="32" y="578" class="tk">로컬 디스크 · GIT 제외</text>
+<text x="32" y="598" class="tt sm">logs/&lt;세션 시각&gt;/</text>
+<text x="32" y="618" class="tm">1_session.json</text>
+<text x="32" y="634" class="tm">2_client-requests.jsonl</text>
+<text x="32" y="650" class="tm">3_dbhub-responses.jsonl</text>
+<text x="32" y="666" class="tm">4_dbhub-stderr.log</text>
+<text x="32" y="682" class="tm">5_postgres.log (선택)</text>
+<text x="32" y="698" class="tm">6_policy-decisions.jsonl</text>
+<text x="32" y="724" class="tt sm">behavior-outbox/</text>
+<text x="32" y="742" class="tm">*.pending.json</text>
+<text x="32" y="758" class="tm">*.rejected.json</text>
+<text x="32" y="774" class="tm">receipts.jsonl</text>
+<rect x="610" y="680" width="200" height="110" rx="8" class="box"/>
+<text x="622" y="698" class="tk">FASTAPI · 127.0.0.1:8000</text>
+<text x="622" y="718" class="tt">Log API</text>
+<text x="622" y="736" class="ts">app/ · log-api</text>
+<text x="622" y="752" class="ts">검증 후 저장 · 본문 ≤ 16KB</text>
+<text x="622" y="768" class="ts">인증 없음</text>
+<path d="M870,681 V789 A85.0,9 0 0 0 1040,789 V681 A85.0,9 0 0 0 870,681 Z" class="box"/>
+<ellipse cx="955.0" cy="681" rx="85.0" ry="9" class="box"/>
+<text x="882" y="704" class="tk">POSTGRES 17 · log-db</text>
+<text x="882" y="724" class="tt">sentinel_logs</text>
+<text x="882" y="742" class="ts">behavior_logs</text>
+<text x="882" y="758" class="ts">세션·순번 고유 제약</text>
+<rect x="1100" y="680" width="125" height="110" rx="8" class="plan"/>
+<text x="1112" y="698" class="tk">준비 중</text>
+<text x="1112" y="718" class="tt">이상탐지</text>
+<text x="1112" y="736" class="ts">스펙 미정</text>
+<text x="1112" y="752" class="ts">B-09 · B-10</text>
+<path d="M210,100 L510,100" class="e e-pol" marker-start="url(#m-pol)" marker-end="url(#m-pol)"/>
+<g class="bd bd-pol"><circle cx="360" cy="100" r="9.5"/><text x="360" y="100" dy="0.36em" text-anchor="middle">10</text></g>
+<text x="360" y="85" class="lbl lbl-pol mono" text-anchor="middle">REST JSON · /api/*</text>
+<text x="360" y="124" class="lbl lbl-pol" text-anchor="middle">Vite 프록시 → :8001</text>
+<text x="360" y="140" class="lbl lbl-pol" text-anchor="middle">목록·등록·수정·삭제</text>
+<path d="M720,105 L810,105" class="e e-pol" marker-start="url(#m-pol)" marker-end="url(#m-pol)"/>
+<g class="bd bd-pol"><circle cx="765" cy="105" r="9.5"/><text x="765" y="105" dy="0.36em" text-anchor="middle">3</text></g>
+<text x="765" y="89" class="lbl lbl-pol mono" text-anchor="middle">SQL</text>
+<path d="M615,285 L615,156" class="e e-pol" marker-start="url(#m-pol)" marker-end="url(#m-pol)"/>
+<g class="bd bd-pol"><circle cx="615" cy="190" r="9.5"/><text x="615" y="190" dy="0.36em" text-anchor="middle">2</text></g>
+<text x="632" y="186" class="lbl lbl-pol mono">POST /api/policy/check</text>
+<text x="632" y="203" class="lbl lbl-pol">2초 제한 · 실패하면 차단</text>
+<path d="M210,408 L290,408" class="e e-mcp" marker-start="url(#m-mcp)" marker-end="url(#m-mcp)"/>
+<g class="bd bd-mcp"><circle cx="250" cy="408" r="9.5"/><text x="250" y="408" dy="0.36em" text-anchor="middle">1</text></g>
+<text x="250" y="392" class="lbl lbl-mcp mono" text-anchor="middle">stdio</text>
+<path d="M710,318 L800,318" class="e e-mcp" marker-end="url(#m-mcp)"/>
+<path d="M800,420 L710,420" class="e e-mcp" marker-end="url(#m-mcp)"/>
+<g class="bd bd-mcp"><circle cx="765" cy="318" r="9.5"/><text x="765" y="318" dy="0.36em" text-anchor="middle">4</text></g>
+<text x="765" y="303" class="lbl lbl-mcp mono" text-anchor="middle">stdin</text>
+<text x="765" y="410" class="lbl lbl-mcp mono" text-anchor="middle">stdout</text>
+<text x="757" y="440" class="lbl lbl-mcp" text-anchor="middle">정책 확인 없음</text>
+<path d="M990,370 L1060,370" class="e e-mcp" marker-start="url(#m-mcp)" marker-end="url(#m-mcp)"/>
+<g class="bd bd-mcp"><circle cx="1025" cy="370" r="9.5"/><text x="1025" y="370" dy="0.36em" text-anchor="middle">5</text></g>
+<text x="1025" y="354" class="lbl lbl-mcp mono" text-anchor="middle">SQL</text>
+<path d="M290,496 L115,496 L115,559" class="e e-log" marker-end="url(#m-log)"/>
+<g class="bd bd-log"><circle cx="205" cy="496" r="9.5"/><text x="205" y="496" dy="0.36em" text-anchor="middle">6</text></g>
+<text x="190" y="517" class="lbl lbl-log" text-anchor="middle">원문 그대로</text>
+<text x="190" y="533" class="lbl lbl-log" text-anchor="middle">SQL·결과 행 포함</text>
+<path d="M600,527 L600,745 L210,745" class="e e-log" marker-start="url(#m-log)" marker-end="url(#m-log)"/>
+<g class="bd bd-log"><circle cx="400" cy="745" r="9.5"/><text x="400" y="745" dy="0.36em" text-anchor="middle">7</text></g>
+<text x="400" y="733" class="lbl lbl-log mono" text-anchor="middle">&lt;request_id&gt;.pending.json</text>
+<text x="400" y="764" class="lbl lbl-log" text-anchor="middle">쓰기 → 전송 → 삭제 또는 보존</text>
+<path d="M690,527 L690,679" class="e e-log" marker-start="url(#m-log)" marker-end="url(#m-log)"/>
+<g class="bd bd-log"><circle cx="690" cy="650" r="9.5"/><text x="690" y="650" dy="0.36em" text-anchor="middle">8</text></g>
+<text x="706" y="646" class="lbl lbl-log mono">POST /api/v1/logs</text>
+<text x="706" y="663" class="lbl lbl-log">비동기 · 원문 제외</text>
+<path d="M810,735 L870,735" class="e e-log" marker-end="url(#m-log)"/>
+<g class="bd bd-log"><circle cx="840" cy="735" r="9.5"/><text x="840" y="735" dy="0.36em" text-anchor="middle">9</text></g>
+<text x="840" y="719" class="lbl lbl-log mono" text-anchor="middle">INSERT</text>
+<path d="M1040,735 L1099,735" class="e e-plan dash" marker-end="url(#m-plan)"/>
+<g class="bd bd-plan"><circle cx="1070" cy="735" r="9.5"/><text x="1070" y="735" dy="0.36em" text-anchor="middle">11</text></g>
+<path d="M1225,735 L1240,735 L1240,28 L640,28 L640,49" class="e e-plan dash" marker-end="url(#m-plan)"/>
+<g class="bd bd-plan"><circle cx="700" cy="28" r="9.5"/><text x="700" y="28" dy="0.36em" text-anchor="middle">12</text></g>
+<text x="717" y="22" class="lbl lbl-plan">준비 중: 로그 조회 B-07 · 통계 B-08 · 알림 B-09/10 (연결 방식 미정)</text></svg></div>
+    <figcaption><b>그림 1.</b> 요청은 PolicyGate를 통과해야만 DBHub에 닿고, 응답은 확인 없이 그대로 돌아갑니다. SQL과 조회 행 원문은 로컬 디스크(6)에만 남고, Log API(8)로는 원문을 뺀 정규화 이벤트만 갑니다. Admin API와 Log API는 서로 직접 통신하지 않으며 두 DB도 분리되어 있습니다.</figcaption>
+  </figure>
+</section>
+
+<section id="links">
+  <h2>연결 상세</h2>
+  <p>그림 1의 선 하나가 표의 한 행입니다. →는 보내는 것, ←는 받는 것입니다.</p>
+  <div class="tablewrap"><table class="wide"><colgroup><col style="width:48px"><col style="width:15%"><col style="width:21%"><col style="width:23%"><col style="width:19%"><col></colgroup><thead><tr><th>#</th><th>구간</th><th>연결 방식</th><th>주고받는 것</th><th>형식·규칙</th><th>실패하면</th></tr></thead><tbody><tr><td><span class="n mcp">1</span></td><td class="route">Claude Code ⇄ MCP Gateway</td><td>표준입출력(stdio). Claude Code가 <code>node mcp-gateway/dist/index.js --transport stdio …</code>를 자식 프로세스로 실행</td><td>→ <code>initialize</code>, <code>tools/list</code>, <code>tools/call</code>(도구 이름, SQL 인수)<br>← 도구 결과, JSON-RPC 오류, Gateway가 만든 차단 응답</td><td>JSON-RPC 2.0. 메시지 1개 = JSON 1줄. <code>id</code>는 연결마다 0부터 다시 시작</td><td>Claude Code가 연결을 닫으면 남은 정책 확인을 마친 뒤 DBHub 입력을 닫음. 강제 종료되면 응답 전 호출은 기록되지 않음</td></tr><tr><td><span class="n pol">2</span></td><td class="route">Gateway(PolicyGate) → Admin API</td><td>HTTP <code>POST /api/policy/check</code> (:8001). <code>GATEWAY_POLICY_API_URL</code>이 있을 때만 켜짐</td><td>→ user_id, agent_id, session_id, database, server_id(선택), tool_name<br>← decision, policy_id, reason</td><td>JSON. <code>tools/call</code> 1건당 1번. 앞 요청 판정이 끝나야 다음 메시지를 처리</td><td>2초 초과·연결 실패 <code>POLICY_UNAVAILABLE</code>, 2xx 아님 <code>POLICY_API_ERROR</code>, 형식 이상 <code>POLICY_INVALID_RESPONSE</code> → 모두 차단(fail-closed)</td></tr><tr><td><span class="n pol">3</span></td><td class="route">Admin API ⇄ control_db</td><td>SQLAlchemy 2 + psycopg 3. Compose 내부망 5432 (로컬 개발 시 127.0.0.1:5434)</td><td>판정용 조회(agent_user, agent, target_server, access_policy), 관리 화면의 등록·수정·삭제</td><td>SQL. 컨테이너 시작 시 <code>alembic upgrade head</code></td><td><code>503 database_unavailable</code>. 정책 확인이 503이면 Gateway가 <code>POLICY_API_ERROR</code>로 차단</td></tr><tr><td><span class="n mcp">4</span></td><td class="route">Gateway ⇄ DBHub</td><td>자식 프로세스의 stdin / stdout / stderr. Gateway가 고정 버전 DBHub를 node로 직접 실행</td><td>→ 허용된 메시지 원문 그대로<br>← 결과 원문 그대로 (응답은 정책 확인을 거치지 않음)<br>stderr: 시작 배너·연결 오류</td><td>JSON-RPC 1줄. Gateway 인자(<code>--dsn</code>, <code>--demo</code>, <code>--config</code>)를 DBHub에 그대로 넘김</td><td>DBHub가 끝나면 Gateway도 종료(<code>dbhub_exit</code>). 실행 실패는 <code>dbhub_spawn_error</code></td></tr><tr><td><span class="n mcp">5</span></td><td class="route">DBHub ⇄ 업무 DB</td><td><code>--dsn postgres://…?sslmode=disable</code> 또는 <code>--demo</code>(내장 SQLite)</td><td><code>execute_sql</code>의 SQL, <code>search_objects</code>의 객체 검색 / 결과 행</td><td>DB 드라이버</td><td>DBHub 결과의 <code>success:false</code> → 행동 로그 <code>TOOL_EXECUTION_FAILED</code></td></tr><tr><td><span class="n log">6</span></td><td class="route">Gateway(RawLogger) → logs/&lt;세션 시각&gt;/</td><td>로컬 파일 append. 30초마다 <code>1_session.json</code>의 <code>last_seen_at</code> 갱신</td><td>모든 메시지 원문, DBHub stderr, 정책 판정, 세션 시작·종료 정보. 선택: <code>docker logs --follow</code>로 받은 DB 서버 로그(<code>GATEWAY_PG_CONTAINER</code>)</td><td><code>{"ts", "msg"}</code> JSONL. DSN 비밀번호만 <code>****</code> 처리</td><td>SQL·조회 행 원문이 그대로 남음 → Git 제외, 외부로 보내지 않음</td></tr><tr><td><span class="n log">7</span></td><td class="route">EventOutbox ⇄ logs/behavior-outbox/</td><td>로컬 파일. <code>.tmp</code>로 쓴 뒤 rename, 권한 0600</td><td>행동 이벤트 1건 = <code>&lt;request_id&gt;.pending.json</code>, 전송 결과 <code>receipts.jsonl</code></td><td>JSON. 원문 없는 정규화 필드만</td><td>쓰기 실패는 stderr에 보고(무손실 보장 안 함). 남은 파일은 다음 실행 때 다시 전송</td></tr><tr><td><span class="n log">8</span></td><td class="route">EventOutbox → Log API</td><td>HTTP <code>POST /api/v1/logs</code> (:8000, <code>GATEWAY_LOG_API_URL</code>)</td><td>→ 행동 이벤트 13개 필드<br>← <code>201 {"data": 저장된 행 + log_id, received_at}</code></td><td>JSON, 본문 ≤ 16KB. 요청 2초 제한, 5초마다 최대 100건. MCP 응답을 기다리게 하지 않음</td><td>201·<code>409 duplicate_log</code> → 완료. 400·401·403·404·405·413·422 → <code>.rejected.json</code>. 그 외·연결 실패 → 보존 후 재시도</td></tr><tr><td><span class="n log">9</span></td><td class="route">Log API → sentinel_logs</td><td>SQLAlchemy 2 + psycopg 3. statement_timeout 5초, 연결 풀 5(+5)</td><td><code>behavior_logs</code> INSERT, <code>GET /api/v1/logs/{log_id}</code> 단건 조회</td><td>SQL. timestamp는 UTC로 바꿔 저장, received_at은 DB <code>now()</code></td><td>고유 제약 위반 → <code>409 duplicate_log</code>. DB 장애 → <code>503</code></td></tr><tr><td><span class="n pol">10</span></td><td class="route">관리자 콘솔 ⇄ Admin API</td><td>브라우저 <code>fetch("/api/…")</code> → Vite 개발 서버 프록시 → :8001 (<code>ADMIN_API_URL</code>로 변경)</td><td>사용자·에이전트·서버·정책 목록, 등록(POST), 수정(PATCH, 보낸 필드만), 정책 삭제(DELETE)</td><td>JSON. 오류는 <code>{"error": {code, message, fields}}</code></td><td>오류 코드를 화면 문구로 바꿔 알림. 사용자·에이전트·서버는 삭제 대신 <code>is_active=false</code></td></tr><tr class="plan"><td><span class="n plan">11</span></td><td class="route">sentinel_logs → 이상탐지</td><td>준비 중</td><td>—</td><td>탐지 결과 형식 미정</td><td>—</td></tr><tr class="plan"><td><span class="n plan">12</span></td><td class="route">로그·탐지 → Admin API → 콘솔</td><td>준비 중</td><td>B-07 로그 조회, B-08 통계, B-09·B-10 탐지·알림</td><td>—</td><td>콘솔의 대시보드·행동 로그·이상 알림 화면은 자리만 있음</td></tr></tbody></table></div>
+</section>
+
+<section id="sequence">
+  <h2>tools/call 한 건의 흐름</h2>
+  <p>정책 확인을 켠 상태에서 <code>execute_sql</code> 한 번이 지나가는 순서입니다. 정책 확인을 끄면 4~7단계가 빠지고 바로 8단계로 갑니다. <code>initialize</code>, <code>tools/list</code>, 알림은 원문 기록과 중계만 하고 정책 확인과 행동 로그에서 빠집니다.</p>
+  <figure class="fig"><div class="scroll"><svg class="dg" viewBox="0 0 1190 900" role="img" aria-label="tools/call 한 건의 순서: 원문 기록, 정책 확인, 허용 시 DBHub 실행과 결과 반환, 행동 이벤트의 디스크 기록과 비동기 전송. 차단 시 Gateway가 직접 오류 결과를 돌려준다." style="--minw:980px" xmlns="http://www.w3.org/2000/svg"><defs><marker id="s-mcp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-mcp"/></marker><marker id="s-pol" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-pol"/></marker><marker id="s-log" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-log"/></marker><marker id="s-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-plan"/></marker><marker id="s-neu" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-neu"/></marker><marker id="s-deny" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-deny"/></marker></defs><rect x="46" y="336" width="1136" height="548" rx="6" class="frame"/>
+<rect x="46" y="336" width="96" height="22" rx="6" class="tab"/>
+<text x="94" y="351" class="tab-t" text-anchor="middle">허용 (ALLOW)</text>
+<path d="M46,752 H1182" class="sep"/>
+<rect x="46" y="752" width="96" height="22" rx="6" class="tab tab-deny"/>
+<text x="94" y="767" class="tab-t tab-t-deny" text-anchor="middle">차단 (DENY)</text>
+<path d="M130,60 V888" class="life"/>
+<rect x="58" y="14" width="144" height="46" rx="7" class="box"/>
+<text x="130" y="42" class="tt sm" text-anchor="middle">Claude Code</text>
+<path d="M330,60 V888" class="life"/>
+<rect x="258" y="14" width="144" height="46" rx="7" class="box"/>
+<text x="330" y="42" class="tt sm" text-anchor="middle">MCP Gateway</text>
+<path d="M520,60 V888" class="life"/>
+<rect x="448" y="14" width="144" height="46" rx="7" class="box"/>
+<text x="520" y="42" class="tt sm" text-anchor="middle">logs/ 디스크</text>
+<path d="M710,60 V888" class="life"/>
+<rect x="638" y="14" width="144" height="46" rx="7" class="box"/>
+<text x="710" y="33" class="tt sm" text-anchor="middle">Admin API</text>
+<text x="710" y="50" class="ts" text-anchor="middle">+ control_db</text>
+<path d="M890,60 V888" class="life"/>
+<rect x="818" y="14" width="144" height="46" rx="7" class="box"/>
+<text x="890" y="33" class="tt sm" text-anchor="middle">DBHub</text>
+<text x="890" y="50" class="ts" text-anchor="middle">+ 업무 DB</text>
+<path d="M1070,60 V888" class="life"/>
+<rect x="998" y="14" width="144" height="46" rx="7" class="box"/>
+<text x="1070" y="33" class="tt sm" text-anchor="middle">Log API</text>
+<text x="1070" y="50" class="ts" text-anchor="middle">+ sentinel_logs</text>
+<path d="M130,100 L328,100" class="e e-mcp" marker-end="url(#s-mcp)"/>
+<text x="230.0" y="93" class="lbl lbl-mcp mono" text-anchor="middle">tools/call · id 7 · execute_sql</text>
+<g class="bd bd-mcp"><circle cx="24" cy="100" r="11"/><text x="24" y="100" dy="0.36em" text-anchor="middle">1</text></g>
+<path d="M330,136 L518,136" class="e e-neu" marker-end="url(#s-neu)"/>
+<text x="425.0" y="129" class="lbl lbl-neu mono" text-anchor="middle">2_client-requests.jsonl</text>
+<g class="bd bd-neu"><circle cx="24" cy="136" r="11"/><text x="24" y="136" dy="0.36em" text-anchor="middle">2</text></g>
+<rect x="195.0" y="160" width="270" height="24" rx="5" class="note note-log"/>
+<text x="330" y="176" class="tn" text-anchor="middle">대기 등록 · request_id · sequence_no</text>
+<g class="bd bd-log"><circle cx="24" cy="172" r="11"/><text x="24" y="172" dy="0.36em" text-anchor="middle">3</text></g>
+<path d="M330,208 L708,208" class="e e-pol" marker-end="url(#s-pol)"/>
+<text x="520.0" y="201" class="lbl lbl-pol mono" text-anchor="middle">POST /api/policy/check</text>
+<g class="bd bd-pol"><circle cx="24" cy="208" r="11"/><text x="24" y="208" dy="0.36em" text-anchor="middle">4</text></g>
+<rect x="600.0" y="232" width="220" height="24" rx="5" class="note note-pol"/>
+<text x="710" y="248" class="tn" text-anchor="middle">control_db 조회 → 규칙 판정</text>
+<g class="bd bd-pol"><circle cx="24" cy="244" r="11"/><text x="24" y="244" dy="0.36em" text-anchor="middle">5</text></g>
+<path d="M710,280 L332,280" class="e e-pol" marker-end="url(#s-pol)"/>
+<text x="520.0" y="273" class="lbl lbl-pol mono" text-anchor="middle">200 · decision · policy_id · reason</text>
+<g class="bd bd-pol"><circle cx="24" cy="280" r="11"/><text x="24" y="280" dy="0.36em" text-anchor="middle">6</text></g>
+<path d="M330,316 L518,316" class="e e-neu" marker-end="url(#s-neu)"/>
+<text x="425.0" y="309" class="lbl lbl-neu mono" text-anchor="middle">6_policy-decisions.jsonl</text>
+<g class="bd bd-neu"><circle cx="24" cy="316" r="11"/><text x="24" y="316" dy="0.36em" text-anchor="middle">7</text></g>
+<path d="M330,380 L888,380" class="e e-mcp" marker-end="url(#s-mcp)"/>
+<text x="610.0" y="373" class="lbl lbl-mcp" text-anchor="middle">받은 줄 그대로 (stdin)</text>
+<g class="bd bd-mcp"><circle cx="24" cy="380" r="11"/><text x="24" y="380" dy="0.36em" text-anchor="middle">8</text></g>
+<rect x="805.0" y="404" width="170" height="24" rx="5" class="note note-mcp"/>
+<text x="890" y="420" class="tn" text-anchor="middle">업무 DB에 SQL 실행</text>
+<g class="bd bd-mcp"><circle cx="24" cy="416" r="11"/><text x="24" y="416" dy="0.36em" text-anchor="middle">9</text></g>
+<path d="M890,452 L332,452" class="e e-mcp" marker-end="url(#s-mcp)"/>
+<text x="610.0" y="445" class="lbl lbl-mcp mono" text-anchor="middle">result (stdout)</text>
+<g class="bd bd-mcp"><circle cx="24" cy="452" r="11"/><text x="24" y="452" dy="0.36em" text-anchor="middle">10</text></g>
+<path d="M330,488 L518,488" class="e e-neu" marker-end="url(#s-neu)"/>
+<text x="425.0" y="481" class="lbl lbl-neu mono" text-anchor="middle">3_dbhub-responses.jsonl</text>
+<g class="bd bd-neu"><circle cx="24" cy="488" r="11"/><text x="24" y="488" dy="0.36em" text-anchor="middle">11</text></g>
+<rect x="165.0" y="512" width="330" height="24" rx="5" class="note note-log"/>
+<text x="330" y="528" class="tn" text-anchor="middle">응답 매칭 → status · error_code · duration_ms</text>
+<g class="bd bd-log"><circle cx="24" cy="524" r="11"/><text x="24" y="524" dy="0.36em" text-anchor="middle">12</text></g>
+<path d="M330,560 L518,560" class="e e-log" marker-end="url(#s-log)"/>
+<text x="425.0" y="553" class="lbl lbl-log mono" text-anchor="middle">&lt;request_id&gt;.pending.json</text>
+<g class="bd bd-log"><circle cx="24" cy="560" r="11"/><text x="24" y="560" dy="0.36em" text-anchor="middle">13</text></g>
+<path d="M330,596 L132,596" class="e e-mcp" marker-end="url(#s-mcp)"/>
+<text x="230.0" y="589" class="lbl lbl-mcp" text-anchor="middle">결과 그대로 (stdout)</text>
+<g class="bd bd-mcp"><circle cx="24" cy="596" r="11"/><text x="24" y="596" dy="0.36em" text-anchor="middle">14</text></g>
+<path d="M330,632 L1068,632" class="e e-log dash" marker-end="url(#s-log)"/>
+<text x="700.0" y="625" class="lbl lbl-log" text-anchor="middle">POST /api/v1/logs · 비동기</text>
+<g class="bd bd-log"><circle cx="24" cy="632" r="11"/><text x="24" y="632" dy="0.36em" text-anchor="middle">15</text></g>
+<rect x="970.0" y="656" width="200" height="24" rx="5" class="note note-log"/>
+<text x="1070" y="672" class="tn" text-anchor="middle">검증 → behavior_logs INSERT</text>
+<g class="bd bd-log"><circle cx="24" cy="668" r="11"/><text x="24" y="668" dy="0.36em" text-anchor="middle">16</text></g>
+<path d="M1070,704 L332,704" class="e e-log" marker-end="url(#s-log)"/>
+<text x="700.0" y="697" class="lbl lbl-log mono" text-anchor="middle">201 · data.log_id</text>
+<g class="bd bd-log"><circle cx="24" cy="704" r="11"/><text x="24" y="704" dy="0.36em" text-anchor="middle">17</text></g>
+<path d="M330,736 L518,736" class="e e-log" marker-end="url(#s-log)"/>
+<text x="425.0" y="729" class="lbl lbl-log" text-anchor="middle">receipts 기록 · pending 삭제</text>
+<g class="bd bd-log"><circle cx="24" cy="736" r="11"/><text x="24" y="736" dy="0.36em" text-anchor="middle">18</text></g>
+<path d="M330,800 L132,800" class="e e-deny" marker-end="url(#s-deny)"/>
+<text x="230.0" y="793" class="lbl lbl-deny" text-anchor="middle">isError 차단 응답 · DBHub 호출 없음</text>
+<g class="bd bd-deny"><circle cx="24" cy="800" r="11"/><text x="24" y="800" dy="0.36em" text-anchor="middle">8′</text></g>
+<path d="M330,836 L518,836" class="e e-log" marker-end="url(#s-log)"/>
+<text x="425.0" y="829" class="lbl lbl-log" text-anchor="middle">pending.json · denied</text>
+<g class="bd bd-log"><circle cx="24" cy="836" r="11"/><text x="24" y="836" dy="0.36em" text-anchor="middle">9′</text></g>
+<rect x="985.0" y="856" width="170" height="24" rx="5" class="note note-log"/>
+<text x="1070" y="872" class="tn" text-anchor="middle">15~18과 같은 전송</text>
+<g class="bd bd-log"><circle cx="24" cy="868" r="11"/><text x="24" y="868" dy="0.36em" text-anchor="middle">10′</text></g></svg></div>
+    <figcaption><b>그림 2.</b> 이벤트는 Claude Code에 결과를 돌려주기 전에 디스크에 먼저 쓰이고(13), Log API 전송(15)은 응답과 따로 진행됩니다. Log API가 멈춰도 에이전트의 작업은 느려지지 않습니다.</figcaption>
+  </figure>
+  <ol class="steps"><li><span class="n mcp">1</span><span>Claude Code가 도구 호출 한 줄을 Gateway의 stdin으로 보낸다.</span></li><li><span class="n neu">2</span><span>들어온 줄은 차단될 요청까지 모두 원문으로 기록한다.</span></li><li><span class="n log">3</span><span><code>tools/call</code>만 대기 목록에 올린다. 새 request_id(UUID), 받은 순서의 sequence_no, 수신 시각을 정한다.</span></li><li><span class="n pol">4</span><span>정책 확인을 묻는다. 판정을 기다리는 동안 뒤 메시지는 앞지르지 않는다.</span></li><li><span class="n pol">5</span><span>Admin API가 control_db에서 사용자·에이전트·서버·정책을 읽어 판정한다.</span></li><li><span class="n pol">6</span><span>판정을 받는다. 2초 안에 못 받거나 형식이 이상하면 Gateway가 차단으로 처리한다.</span></li><li><span class="n neu">7</span><span>판정과 policy_id를 감사용으로 남긴다.</span></li><li><span class="n mcp">8–10</span><span>허용이면 같은 줄을 DBHub로 넘기고, DBHub가 업무 DB에서 SQL을 실행해 결과를 돌려준다.</span></li><li><span class="n neu">11</span><span>결과 원문(조회 행 포함)을 기록한다.</span></li><li><span class="n log">12</span><span>id로 응답을 짝지어 status·error_code·duration_ms를 정한다. 숫자 1과 문자열 "1"은 다른 id로 본다.</span></li><li><span class="n log">13</span><span>정규화한 이벤트를 먼저 디스크에 쓴다.</span></li><li><span class="n mcp">14</span><span>결과를 바꾸지 않고 Claude Code로 보낸다.</span></li><li><span class="n log">15–18</span><span>별도로 비동기 전송한다. 201이 오면 log_id를 receipts.jsonl에 적고 대기 파일을 지운다.</span></li><li><span class="n deny">8′–10′</span><span>차단이면 DBHub로 보내지 않는다. Gateway가 같은 id로 <code>isError</code> 결과를 만들고, 이벤트는 status=denied, error_code=차단 사유, duration_ms=정책 확인 시간으로 남긴다.</span></li></ol>
+</section>
+
+<section id="formats">
+  <h2>주고받는 데이터 형식</h2>
+  <p>예시 값은 형식을 보여주기 위한 것이고, 키와 구조는 코드와 같습니다. 배지 번호는 그림 1의 연결 번호입니다.</p>
+  <div class="formats"><article class="fmt"><h3><span class="n mcp">1</span><span class="n mcp">4</span>tools/call 요청 <span class="route">Claude Code → Gateway → DBHub</span></h3><pre>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:7,&quot;method&quot;:&quot;tools/call&quot;,
+ &quot;params&quot;:{&quot;name&quot;:&quot;execute_sql&quot;,
+           &quot;arguments&quot;:{&quot;sql&quot;:&quot;SELECT id, name FROM customers LIMIT 5&quot;}}}</pre><p>실제로는 한 줄이다. 허용되면 Gateway는 이 줄을 한 글자도 바꾸지 않고 DBHub에 넘긴다.</p></article><article class="fmt"><h3><span class="n mcp">4</span><span class="n mcp">1</span>DBHub 결과 <span class="route">DBHub → Gateway → Claude Code</span></h3><pre>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:7,
+ &quot;result&quot;:{&quot;content&quot;:[{&quot;type&quot;:&quot;text&quot;,
+   &quot;text&quot;:&quot;{\&quot;success\&quot;:true,\&quot;data\&quot;:{ … 조회 행 … }}&quot;}]}}</pre><p>Gateway는 text 안 JSON의 <code>success</code>만 본다. 행 데이터는 <code>3_dbhub-responses.jsonl</code>에만 남는다.</p></article><article class="fmt"><h3><span class="n deny">8′</span>차단 응답 <span class="route">Gateway가 직접 생성 → Claude Code</span></h3><pre>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:7,
+ &quot;result&quot;:{&quot;content&quot;:[{&quot;type&quot;:&quot;text&quot;,
+   &quot;text&quot;:&quot;[Agent Sentinel] 접근 정책에 의해 이 요청이 차단되었습니다
+           (사유: NO_MATCHING_POLICY). 다른 방법으로 우회하지 말고 …&quot;}],
+  &quot;isError&quot;:true}}</pre><p>JSON-RPC 오류가 아니라 도구 오류 결과다. 에이전트가 사유를 읽고 사용자에게 권한 요청을 안내할 수 있다.</p></article><article class="fmt"><h3><span class="n pol">2</span>정책 확인 <span class="route">Gateway ⇄ Admin API</span></h3><pre><span class="c">// 요청  POST /api/policy/check</span>
+{&quot;user_id&quot;:&quot;local-user&quot;,&quot;agent_id&quot;:&quot;dbhub-agent&quot;,
+ &quot;session_id&quot;:&quot;5b0c…e1&quot;,&quot;database&quot;:&quot;mydb&quot;,
+ &quot;tool_name&quot;:&quot;execute_sql&quot;}
+<span class="c">// server_id는 GATEWAY_SERVER_ID가 있을 때만</span>
+
+<span class="c">// 응답 200</span>
+{&quot;decision&quot;:&quot;ALLOW&quot;,&quot;policy_id&quot;:&quot;6f1c2c1e-…&quot;,&quot;reason&quot;:null}
+{&quot;decision&quot;:&quot;DENY&quot;,&quot;policy_id&quot;:null,&quot;reason&quot;:&quot;NO_MATCHING_POLICY&quot;}</pre><p>백엔드는 action·schemas·tables도 받지만 아직 판정에 쓰지 않고, Gateway도 보내지 않는다(권한 단위 Q1 미결). reason은 대문자 코드 형식만 받아들인다.</p></article><article class="fmt"><h3><span class="n log">8</span>행동 이벤트 <span class="route">EventOutbox → Log API</span></h3><pre><span class="c">// 요청  POST /api/v1/logs</span>
+{&quot;timestamp&quot;:&quot;2026-12-01T05:12:30.120Z&quot;,
+ &quot;user_id&quot;:&quot;local-user&quot;,&quot;agent_id&quot;:&quot;dbhub-agent&quot;,
+ &quot;session_id&quot;:&quot;5b0c…e1&quot;,      <span class="c">// Gateway 실행 1회</span>
+ &quot;request_id&quot;:&quot;9c1d…7a&quot;,      <span class="c">// 호출마다 새 UUID</span>
+ &quot;sequence_no&quot;:4,             <span class="c">// 받은 순서, 0부터</span>
+ &quot;tool_name&quot;:&quot;execute_sql&quot;,   <span class="c">// 모르는 도구는 unknown_tool</span>
+ &quot;action&quot;:&quot;tool_call&quot;,&quot;resource&quot;:&quot;mcp:dbhub&quot;,
+ &quot;status&quot;:&quot;success&quot;,          <span class="c">// success | failure | denied</span>
+ &quot;duration_ms&quot;:38,&quot;error_code&quot;:null,
+ &quot;metadata&quot;:{&quot;transport&quot;:&quot;stdio&quot;,&quot;resource_type&quot;:&quot;service&quot;}}</pre><p>action·resource는 고정값이다. Gateway는 SQL에서 테이블 이름이나 읽기·쓰기 여부를 추측하지 않는다.</p></article><article class="fmt"><h3><span class="n log">8</span>Log API 응답 <span class="route">Log API → EventOutbox</span></h3><pre><span class="c">// 201 Created</span>
+{&quot;data&quot;:{&quot;log_id&quot;:&quot;bdf2b315-…&quot;,
+          &quot;received_at&quot;:&quot;2026-12-01T05:12:30.311Z&quot;,
+          … 요청 필드 그대로 (timestamp는 UTC) …,
+          &quot;metadata&quot;:{&quot;rows_affected&quot;:null,&quot;result_count&quot;:null,
+                      &quot;retry_count&quot;:null,&quot;transport&quot;:&quot;stdio&quot;,
+                      &quot;resource_type&quot;:&quot;service&quot;}}}
+<span class="c">// 409  같은 agent_id·session_id·sequence_no</span>
+{&quot;error&quot;:{&quot;code&quot;:&quot;duplicate_log&quot;,
+          &quot;message&quot;:&quot;Agent/session sequence already exists&quot;}}
+<span class="c">// 422  입력값은 되돌려주지 않음</span>
+{&quot;error&quot;:{&quot;code&quot;:&quot;validation_error&quot;,
+          &quot;message&quot;:&quot;Invalid request; see /docs for the schema&quot;}}</pre><p>409는 순번이 이미 있다는 뜻일 뿐 내용이 같다는 증명은 아니다. Gateway는 이를 완료로 처리한다.</p></article><article class="fmt"><h3><span class="n log">6</span><span class="n log">7</span>로컬 파일 한 줄 <span class="route">RawLogger · EventOutbox → 디스크</span></h3><pre><span class="c">// 2_client-requests.jsonl, 3_dbhub-responses.jsonl</span>
+{&quot;ts&quot;:&quot;2026-12-01T05:12:30.118Z&quot;,&quot;msg&quot;:{ … JSON-RPC 원문 … }}
+<span class="c">// 6_policy-decisions.jsonl</span>
+{&quot;ts&quot;:&quot;…&quot;,&quot;id&quot;:7,&quot;tool_name&quot;:&quot;execute_sql&quot;,&quot;database&quot;:&quot;mydb&quot;,
+ &quot;decision&quot;:&quot;DENY&quot;,&quot;policy_id&quot;:null,&quot;reason&quot;:&quot;NO_MATCHING_POLICY&quot;}
+{&quot;ts&quot;:&quot;…&quot;,&quot;id&quot;:7,&quot;gateway_response&quot;:{ … 차단 응답 … }}
+<span class="c">// behavior-outbox/receipts.jsonl</span>
+{&quot;request_id&quot;:&quot;9c1d…7a&quot;,&quot;session_id&quot;:&quot;5b0c…e1&quot;,&quot;sequence_no&quot;:4,
+ &quot;log_id&quot;:&quot;bdf2b315-…&quot;,&quot;http_status&quot;:201}</pre><p>2·3번 파일은 SQL과 조회 행 원문을 담는다. 이 파일은 저장소와 Log API 어디로도 나가지 않는다.</p></article><article class="fmt"><h3><span class="n pol">10</span>관리 API <span class="route">관리자 콘솔 ⇄ Admin API</span></h3><pre><span class="c">// POST /api/policies</span>
+{&quot;name&quot;:&quot;local-user mydb 허용&quot;,&quot;subject_type&quot;:&quot;USER&quot;,
+ &quot;subject_id&quot;:&quot;local-user&quot;,&quot;target_server_id&quot;:&quot;pg-local&quot;,
+ &quot;scope_value&quot;:&quot;mydb&quot;,          <span class="c">// null이면 서버 전체</span>
+ &quot;effect&quot;:&quot;ALLOW&quot;,&quot;priority&quot;:100,&quot;is_active&quot;:true}
+<span class="c">// 오류 공통 (validation_error는 fields 포함)</span>
+{&quot;error&quot;:{&quot;code&quot;:&quot;validation_error&quot;,&quot;message&quot;:&quot;Invalid request&quot;,
+          &quot;fields&quot;:[{&quot;loc&quot;:[&quot;subject_id&quot;],&quot;msg&quot;:&quot;…&quot;}]}}</pre><p>다른 오류 코드: <code>invalid_reference</code>(422, 없는 사용자·서버를 가리킴), <code>already_exists</code>(409), <code>not_found</code>(404).</p></article></div>
+  <div class="two">
+    <div class="callout">
+      <h3>Log API로 절대 나가지 않는 것</h3>
+      <ul>
+        <li>SQL 원문, 도구 인수, 조회 결과 행</li>
+        <li>오류 메시지 원문, JSON-RPC 원래 id</li>
+        <li>등록되지 않은 도구 이름 (→ <code>unknown_tool</code>)</li>
+        <li>metadata의 허용 목록 밖 키 (API가 422로 거절)</li>
+      </ul>
+    </div>
+    <div class="callout" style="background:var(--pol-soft);border-color:var(--pol)">
+      <h3 style="color:var(--pol)">두 서비스를 잇는 ID 약속</h3>
+      <ul>
+        <li><code>GATEWAY_USER_ID</code> = <code>agent_user.id</code> = 로그의 <code>user_id</code></li>
+        <li><code>GATEWAY_AGENT_ID</code> = <code>agent.id</code> = 로그의 <code>agent_id</code></li>
+        <li>정책 확인의 <code>database</code> = <code>target_server.database</code></li>
+        <li>또는 <code>GATEWAY_SERVER_ID</code> = <code>target_server.id</code></li>
+      </ul>
+    </div>
+  </div>
+  <h3 style="margin:28px 0 0;font-size:16px">error_code 목록</h3>
+  <p class="desc">행동 로그의 <code>status</code>가 failure나 denied면 error_code가 반드시 있고, success면 반드시 null입니다.</p>
+  <div class="tablewrap"><table class="mid"><thead><tr><th>error_code</th><th>status</th><th>언제</th></tr></thead><tbody><tr><td><code>MCP_RPC_ERROR</code></td><td><span class="tag fail">failure</span></td><td>응답에 JSON-RPC <code>error</code>가 있음</td></tr><tr><td><code>MCP_INVALID_RESULT</code></td><td><span class="tag fail">failure</span></td><td><code>result</code>가 없거나 객체가 아님</td></tr><tr><td><code>MCP_TOOL_ERROR</code></td><td><span class="tag fail">failure</span></td><td><code>result.isError = true</code></td></tr><tr><td><code>TOOL_EXECUTION_FAILED</code></td><td><span class="tag fail">failure</span></td><td>structuredContent 또는 text 안 JSON의 <code>success = false</code></td></tr><tr><td><code>MCP_RESPONSE_TIMEOUT</code></td><td><span class="tag fail">failure</span></td><td>120초 동안 응답 없음. 실제 DB 작업의 성패는 모름</td></tr><tr><td><code>MCP_SESSION_ENDED</code></td><td><span class="tag fail">failure</span></td><td>Gateway 종료 시점까지 응답 없음</td></tr><tr><td><code>UNKNOWN_USER · USER_INACTIVE</code></td><td><span class="tag deny">denied</span></td><td>Admin API: 사용자 없음 또는 비활성</td></tr><tr><td><code>UNKNOWN_AGENT · AGENT_INACTIVE</code></td><td><span class="tag deny">denied</span></td><td>Admin API: 에이전트 없음 또는 비활성</td></tr><tr><td><code>UNKNOWN_SERVER · SERVER_INACTIVE</code></td><td><span class="tag deny">denied</span></td><td>Admin API: 대상 서버 없음 또는 비활성</td></tr><tr><td><code>POLICY_DENY</code></td><td><span class="tag deny">denied</span></td><td>Admin API: 맞는 정책 중 DENY가 있음</td></tr><tr><td><code>NO_MATCHING_POLICY</code></td><td><span class="tag deny">denied</span></td><td>Admin API: 맞는 정책이 없음 (기본 차단)</td></tr><tr><td><code>POLICY_UNAVAILABLE</code></td><td><span class="tag deny">denied</span></td><td>Gateway: 정책 서버 연결 실패 또는 2초 초과</td></tr><tr><td><code>POLICY_API_ERROR</code></td><td><span class="tag deny">denied</span></td><td>Gateway: 정책 서버가 2xx가 아닌 응답</td></tr><tr><td><code>POLICY_INVALID_RESPONSE</code></td><td><span class="tag deny">denied</span></td><td>Gateway: decision이 ALLOW·DENY가 아님</td></tr></tbody></table></div>
+</section>
+
+<section id="delivery">
+  <h2>행동 로그 전송과 재시도</h2>
+  <p>EventOutbox는 디스크를 거치는 at-least-once 전송입니다. 재전송해도 session_id·sequence_no·request_id는 같아서, Log API의 고유 제약이 중복 저장을 막습니다.</p>
+  <figure class="fig"><div class="scroll"><svg class="dg" viewBox="0 0 1150 310" role="img" aria-label="행동 이벤트 전송 상태: pending 파일로 쓴 뒤 POST하고, 201이나 409면 완료, 4xx 일부는 rejected로 보존, 그 외는 파일을 남겨 재시도한다." style="--minw:900px" xmlns="http://www.w3.org/2000/svg"><defs><marker id="o-mcp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-mcp"/></marker><marker id="o-pol" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-pol"/></marker><marker id="o-log" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-log"/></marker><marker id="o-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-plan"/></marker><marker id="o-neu" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-neu"/></marker><marker id="o-deny" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-deny"/></marker></defs><rect x="20" y="60" width="250" height="170" rx="8" class="mod-log"/>
+<text x="32" y="78" class="tk">BEHAVIORLOGGER</text>
+<text x="32" y="98" class="tt">호출 결과 확정</text>
+<text x="32" y="116" class="ts">응답 수신 → success / failure</text>
+<text x="32" y="135" class="ts">정책 차단 → denied</text>
+<text x="32" y="154" class="ts">120초 무응답 → MCP_RESPONSE_TIMEOUT</text>
+<text x="32" y="173" class="ts">종료 시 미응답 → MCP_SESSION_ENDED</text>
+<text x="32" y="192" class="ts">결과마다 이벤트 1건</text>
+<rect x="340" y="110" width="190" height="72" rx="8" class="box"/>
+<text x="352" y="128" class="tk">디스크</text>
+<text x="352" y="148" class="tt">*.pending.json</text>
+<text x="352" y="166" class="ts">.tmp로 쓰고 rename</text>
+<rect x="620" y="110" width="190" height="72" rx="8" class="box"/>
+<text x="632" y="128" class="tk">HTTP · 2초 제한</text>
+<text x="632" y="148" class="tt">POST /api/v1/logs</text>
+<text x="632" y="166" class="ts">한 번에 최대 100건</text>
+<rect x="900" y="18" width="230" height="72" rx="8" class="mod-log"/>
+<text x="912" y="36" class="tk">완료</text>
+<text x="912" y="56" class="tt">201 · 409 duplicate_log</text>
+<text x="912" y="74" class="ts">receipts.jsonl 기록 → 파일 삭제</text>
+<rect x="900" y="110" width="230" height="72" rx="8" class="mod-deny"/>
+<text x="912" y="128" class="tk">거절 · 수동 처리</text>
+<text x="912" y="148" class="tt sm mono">400·401·403·404·405·413·422</text>
+<text x="912" y="166" class="ts">*.rejected.json 으로 이름 변경</text>
+<rect x="900" y="202" width="230" height="72" rx="8" class="box"/>
+<text x="912" y="220" class="tk">재시도</text>
+<text x="912" y="240" class="tt">연결 실패 · 5xx · 그 외</text>
+<text x="912" y="258" class="ts">파일 유지 · 이번 주기 중단</text>
+<path d="M270,146 L339,146" class="e e-log" marker-end="url(#o-log)"/>
+<text x="304" y="136" class="lbl lbl-log mono" text-anchor="middle">enqueue</text>
+<path d="M530,146 L619,146" class="e e-log" marker-end="url(#o-log)"/>
+<text x="575" y="136" class="lbl lbl-log" text-anchor="middle">읽기</text>
+<text x="575" y="165" class="lbl lbl-log" text-anchor="middle">5초마다</text>
+<path d="M810,140 L850,140 L850,54 L899,54" class="e e-log" marker-end="url(#o-log)"/>
+<path d="M810,146 L899,146" class="e e-deny" marker-end="url(#o-deny)"/>
+<path d="M810,152 L850,152 L850,238 L899,238" class="e e-neu" marker-end="url(#o-neu)"/>
+<path d="M1015,274 L1015,296 L435,296 L435,183" class="e e-neu dash" marker-end="url(#o-neu)"/>
+<text x="725" y="290" class="lbl lbl-neu" text-anchor="middle">다음 주기(5초) · 다음 Gateway 실행에서도 다시 전송</text></svg></div>
+    <figcaption><b>그림 3.</b> 재시도 대상에서 실패하면 그 주기는 바로 멈추고 5초 뒤 다시 시작합니다. Gateway 정상 종료 때는 최대 약 5초 더 전송하고, 남은 파일은 다음 실행에서 보냅니다.</figcaption>
+  </figure>
+</section>
+
+<section id="policy">
+  <h2>정책 판정 규칙</h2>
+  <p>Admin API의 판정입니다. priority는 결과를 바꾸지 않고, 응답에 어느 정책의 id를 넣을지 고를 때만 씁니다. 이 단계에 닿기 전 Gateway 쪽에서 연결 실패·오류·형식 이상이 나도 모두 차단합니다.</p>
+  <figure class="fig"><div class="scroll"><svg class="dg" viewBox="0 0 930 530" role="img" aria-label="정책 판정 순서: 사용자, 에이전트, 대상 서버 확인 뒤 적용 정책 중 DENY가 하나라도 있으면 차단, ALLOW만 있으면 허용, 없으면 기본 차단." style="--minw:820px" xmlns="http://www.w3.org/2000/svg"><defs><marker id="p-mcp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-mcp"/></marker><marker id="p-pol" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-pol"/></marker><marker id="p-log" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-log"/></marker><marker id="p-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-plan"/></marker><marker id="p-neu" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-neu"/></marker><marker id="p-deny" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-deny"/></marker></defs><text x="30" y="12" class="tk">ADMIN API · policy_engine.check()</text>
+<rect x="30" y="20" width="490" height="46" rx="7" class="box"/>
+<text x="46" y="48" class="tt sm">사용자(user_id)가 있고 활성인가?</text>
+<path d="M520,43.0 L579,43.0" class="e e-deny" marker-end="url(#p-deny)"/>
+<text x="550" y="35.0" class="lbl lbl-deny" text-anchor="middle">아니오</text>
+<rect x="580" y="20" width="330" height="46" rx="23" class="pill-deny"/>
+<text x="600" y="41" class="t-deny">UNKNOWN_USER · USER_INACTIVE</text>
+<text x="600" y="57" class="ts">policy_id = null</text>
+<path d="M265,66 L265,89" class="e e-neu" marker-end="url(#p-neu)"/>
+<text x="275" y="82.0" class="lbl lbl-neu">예</text>
+<rect x="30" y="90" width="490" height="46" rx="7" class="box"/>
+<text x="46" y="118" class="tt sm">에이전트(agent_id)가 있고 활성인가?</text>
+<path d="M520,113.0 L579,113.0" class="e e-deny" marker-end="url(#p-deny)"/>
+<text x="550" y="105.0" class="lbl lbl-deny" text-anchor="middle">아니오</text>
+<rect x="580" y="90" width="330" height="46" rx="23" class="pill-deny"/>
+<text x="600" y="111" class="t-deny">UNKNOWN_AGENT · AGENT_INACTIVE</text>
+<text x="600" y="127" class="ts">policy_id = null</text>
+<path d="M265,136 L265,159" class="e e-neu" marker-end="url(#p-neu)"/>
+<text x="275" y="152.0" class="lbl lbl-neu">예</text>
+<rect x="30" y="160" width="490" height="46" rx="7" class="box"/>
+<text x="46" y="180" class="tt sm">대상 서버가 있고 활성인가?</text>
+<text x="46" y="197" class="ts">server_id로, 없으면 database 이름으로 찾음</text>
+<path d="M520,183.0 L579,183.0" class="e e-deny" marker-end="url(#p-deny)"/>
+<text x="550" y="175.0" class="lbl lbl-deny" text-anchor="middle">아니오</text>
+<rect x="580" y="160" width="330" height="46" rx="23" class="pill-deny"/>
+<text x="600" y="181" class="t-deny">UNKNOWN_SERVER · SERVER_INACTIVE</text>
+<text x="600" y="197" class="ts">policy_id = null</text>
+<path d="M265,206 L265,239" class="e e-neu" marker-end="url(#p-neu)"/>
+<text x="275" y="227.0" class="lbl lbl-neu">예</text>
+<rect x="30" y="240" width="490" height="46" rx="7" class="mod"/>
+<text x="46" y="260" class="tt sm">적용할 정책 모으기</text>
+<text x="46" y="277" class="ts">USER=user_id 또는 AGENT=agent_id · 서버 일치 · 활성 · scope_value 없음 또는 = database</text>
+<path d="M265,286 L265,319" class="e e-neu" marker-end="url(#p-neu)"/>
+<rect x="30" y="320" width="490" height="46" rx="7" class="box"/>
+<text x="46" y="348" class="tt sm">DENY 정책이 하나라도 있나?</text>
+<path d="M520,343.0 L579,343.0" class="e e-deny" marker-end="url(#p-deny)"/>
+<text x="550" y="335.0" class="lbl lbl-deny" text-anchor="middle">예</text>
+<rect x="580" y="320" width="330" height="46" rx="23" class="pill-deny"/>
+<text x="600" y="341" class="t-deny">DENY · POLICY_DENY</text>
+<text x="600" y="357" class="ts">policy_id = priority가 가장 작은 DENY 정책</text>
+<path d="M265,366 L265,389" class="e e-neu" marker-end="url(#p-neu)"/>
+<text x="275" y="382.0" class="lbl lbl-neu">아니오</text>
+<rect x="30" y="390" width="490" height="46" rx="7" class="box"/>
+<text x="46" y="418" class="tt sm">ALLOW 정책이 있나?</text>
+<path d="M520,413.0 L579,413.0" class="e e-log" marker-end="url(#p-log)"/>
+<text x="550" y="405.0" class="lbl lbl-log" text-anchor="middle">예</text>
+<rect x="580" y="390" width="330" height="46" rx="23" class="pill-allow"/>
+<text x="600" y="411" class="t-allow">ALLOW</text>
+<text x="600" y="427" class="ts">policy_id = priority가 가장 작은 ALLOW 정책</text>
+<path d="M265,436 L265,469" class="e e-deny" marker-end="url(#p-deny)"/>
+<text x="275" y="457" class="lbl lbl-deny">아니오</text>
+<rect x="30" y="470" width="490" height="46" rx="23" class="pill-deny"/>
+<text x="50" y="491" class="t-deny">DENY · NO_MATCHING_POLICY</text>
+<text x="50" y="507" class="ts">맞는 정책이 없으면 기본 차단 · policy_id = null</text></svg></div>
+    <figcaption><b>그림 4.</b> DENY가 ALLOW보다 우선하고, 맞는 정책이 없으면 기본 차단입니다. 응답 형식은 <code>{"decision", "policy_id", "reason"}</code>입니다.</figcaption>
+  </figure>
+</section>
+
+<section id="model">
+  <h2>데이터 모델</h2>
+  <p>두 PostgreSQL은 컨테이너도 계정도 따로입니다. 서로 FK 없이 ID 값으로만 이어집니다.</p>
+  <figure class="fig"><div class="scroll"><svg class="dg" viewBox="0 0 1100 560" role="img" aria-label="데이터 모델: control_db의 네 테이블과 sentinel_logs의 behavior_logs. 두 DB는 FK 없이 user_id와 agent_id 값으로만 이어진다." style="--minw:960px" xmlns="http://www.w3.org/2000/svg"><defs><marker id="r-mcp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-mcp"/></marker><marker id="r-pol" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-pol"/></marker><marker id="r-log" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-log"/></marker><marker id="r-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-plan"/></marker><marker id="r-neu" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-neu"/></marker><marker id="r-deny" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-deny"/></marker></defs><rect x="10" y="14" width="630" height="536" rx="10" class="grp"/>
+<text x="24" y="34" class="tk">CONTROL_DB · ADMIN API가 소유</text>
+<rect x="700" y="14" width="390" height="536" rx="10" class="grp"/>
+<text x="714" y="34" class="tk">SENTINEL_LOGS · LOG API가 소유</text>
+<rect x="30" y="50" width="280" height="168" rx="6" class="box"/>
+<rect x="30.6" y="50.6" width="278.8" height="27.4" rx="5.4" class="thead"/>
+<rect x="30.6" y="64" width="278.8" height="14" class="thead"/>
+<path d="M30,78 H310" class="sep2"/>
+<text x="40" y="69" class="tt sm mono">target_server</text>
+<text x="40" y="92" class="tm b">id</text>
+<text x="300" y="92" class="ts" text-anchor="end">PK</text>
+<path d="M30,98 H310" class="sep3"/>
+<text x="40" y="112" class="tm">name</text>
+<path d="M30,118 H310" class="sep3"/>
+<text x="40" y="132" class="tm">host</text>
+<path d="M30,138 H310" class="sep3"/>
+<text x="40" y="152" class="tm">port</text>
+<text x="300" y="152" class="ts" text-anchor="end">1–65535</text>
+<path d="M30,158 H310" class="sep3"/>
+<text x="40" y="172" class="tm">database</text>
+<text x="300" y="172" class="ts" text-anchor="end">정책 확인과 매칭</text>
+<path d="M30,178 H310" class="sep3"/>
+<text x="40" y="192" class="tm">is_active</text>
+<text x="300" y="192" class="ts" text-anchor="end">false면 항상 차단</text>
+<path d="M30,198 H310" class="sep3"/>
+<text x="40" y="212" class="tm">created_at · updated_at</text>
+<rect x="30" y="250" width="280" height="268" rx="6" class="box"/>
+<rect x="30.6" y="250.6" width="278.8" height="27.4" rx="5.4" class="thead"/>
+<rect x="30.6" y="264" width="278.8" height="14" class="thead"/>
+<path d="M30,278 H310" class="sep2"/>
+<text x="40" y="269" class="tt sm mono">access_policy</text>
+<text x="40" y="292" class="tm b">id</text>
+<text x="300" y="292" class="ts" text-anchor="end">UUID PK</text>
+<path d="M30,298 H310" class="sep3"/>
+<text x="40" y="312" class="tm">name</text>
+<path d="M30,318 H310" class="sep3"/>
+<text x="40" y="332" class="tm">subject_type</text>
+<text x="300" y="332" class="ts" text-anchor="end">USER | AGENT</text>
+<path d="M30,338 H310" class="sep3"/>
+<text x="40" y="352" class="tm">subject_id</text>
+<text x="300" y="352" class="ts" text-anchor="end">사용자·에이전트 id</text>
+<path d="M30,358 H310" class="sep3"/>
+<text x="40" y="372" class="tm">target_server_id</text>
+<text x="300" y="372" class="ts" text-anchor="end">FK</text>
+<path d="M30,378 H310" class="sep3"/>
+<text x="40" y="392" class="tm">scope_type</text>
+<text x="300" y="392" class="ts" text-anchor="end">DATABASE만</text>
+<path d="M30,398 H310" class="sep3"/>
+<text x="40" y="412" class="tm">scope_value</text>
+<text x="300" y="412" class="ts" text-anchor="end">null = 서버 전체</text>
+<path d="M30,418 H310" class="sep3"/>
+<text x="40" y="432" class="tm">effect</text>
+<text x="300" y="432" class="ts" text-anchor="end">ALLOW | DENY</text>
+<path d="M30,438 H310" class="sep3"/>
+<text x="40" y="452" class="tm">priority</text>
+<text x="300" y="452" class="ts" text-anchor="end">0–10000 · 기본 100</text>
+<path d="M30,458 H310" class="sep3"/>
+<text x="40" y="472" class="tm">is_active</text>
+<path d="M30,478 H310" class="sep3"/>
+<text x="40" y="492" class="tm">description</text>
+<path d="M30,498 H310" class="sep3"/>
+<text x="40" y="512" class="tm">created_at · updated_at</text>
+<rect x="340" y="50" width="280" height="128" rx="6" class="box"/>
+<rect x="340.6" y="50.6" width="278.8" height="27.4" rx="5.4" class="thead"/>
+<rect x="340.6" y="64" width="278.8" height="14" class="thead"/>
+<path d="M340,78 H620" class="sep2"/>
+<text x="350" y="69" class="tt sm mono">agent_user</text>
+<text x="350" y="92" class="tm b">id</text>
+<text x="610" y="92" class="ts" text-anchor="end">PK = 로그의 user_id</text>
+<path d="M340,98 H620" class="sep3"/>
+<text x="350" y="112" class="tm">name</text>
+<path d="M340,118 H620" class="sep3"/>
+<text x="350" y="132" class="tm">department</text>
+<path d="M340,138 H620" class="sep3"/>
+<text x="350" y="152" class="tm">is_active</text>
+<path d="M340,158 H620" class="sep3"/>
+<text x="350" y="172" class="tm">created_at · updated_at</text>
+<rect x="340" y="220" width="280" height="168" rx="6" class="box"/>
+<rect x="340.6" y="220.6" width="278.8" height="27.4" rx="5.4" class="thead"/>
+<rect x="340.6" y="234" width="278.8" height="14" class="thead"/>
+<path d="M340,248 H620" class="sep2"/>
+<text x="350" y="239" class="tt sm mono">agent</text>
+<text x="350" y="262" class="tm b">id</text>
+<text x="610" y="262" class="ts" text-anchor="end">PK = 로그의 agent_id</text>
+<path d="M340,268 H620" class="sep3"/>
+<text x="350" y="282" class="tm">name</text>
+<path d="M340,288 H620" class="sep3"/>
+<text x="350" y="302" class="tm">type</text>
+<text x="610" y="302" class="ts" text-anchor="end">claude_code</text>
+<path d="M340,308 H620" class="sep3"/>
+<text x="350" y="322" class="tm">owner_user_id</text>
+<text x="610" y="322" class="ts" text-anchor="end">FK</text>
+<path d="M340,328 H620" class="sep3"/>
+<text x="350" y="342" class="tm">token_hash</text>
+<text x="610" y="342" class="ts" text-anchor="end">준비 중 (B-03)</text>
+<path d="M340,348 H620" class="sep3"/>
+<text x="350" y="362" class="tm">is_active</text>
+<path d="M340,368 H620" class="sep3"/>
+<text x="350" y="382" class="tm">created_at · updated_at</text>
+<rect x="720" y="50" width="350" height="328" rx="6" class="box"/>
+<rect x="720.6" y="50.6" width="348.8" height="27.4" rx="5.4" class="thead"/>
+<rect x="720.6" y="64" width="348.8" height="14" class="thead"/>
+<path d="M720,78 H1070" class="sep2"/>
+<text x="730" y="69" class="tt sm mono">behavior_logs</text>
+<text x="730" y="92" class="tm b">log_id</text>
+<text x="1060" y="92" class="ts" text-anchor="end">UUID PK · 서버 생성</text>
+<path d="M720,98 H1070" class="sep3"/>
+<text x="730" y="112" class="tm">timestamp</text>
+<text x="1060" y="112" class="ts" text-anchor="end">발생 시각 · UTC</text>
+<path d="M720,118 H1070" class="sep3"/>
+<text x="730" y="132" class="tm">received_at</text>
+<text x="1060" y="132" class="ts" text-anchor="end">DB now()</text>
+<path d="M720,138 H1070" class="sep3"/>
+<text x="730" y="152" class="tm b">user_id</text>
+<path d="M720,158 H1070" class="sep3"/>
+<text x="730" y="172" class="tm b">agent_id</text>
+<path d="M720,178 H1070" class="sep3"/>
+<text x="730" y="192" class="tm">session_id</text>
+<text x="1060" y="192" class="ts" text-anchor="end">Gateway 실행 1회</text>
+<path d="M720,198 H1070" class="sep3"/>
+<text x="730" y="212" class="tm">request_id</text>
+<text x="1060" y="212" class="ts" text-anchor="end">UUID · 중복 허용</text>
+<path d="M720,218 H1070" class="sep3"/>
+<text x="730" y="232" class="tm">sequence_no</text>
+<text x="1060" y="232" class="ts" text-anchor="end">BIGINT · 세션 내 순번</text>
+<path d="M720,238 H1070" class="sep3"/>
+<text x="730" y="252" class="tm">tool_name</text>
+<text x="1060" y="252" class="ts" text-anchor="end">execute_sql 등</text>
+<path d="M720,258 H1070" class="sep3"/>
+<text x="730" y="272" class="tm">action</text>
+<text x="1060" y="272" class="ts" text-anchor="end">tool_call</text>
+<path d="M720,278 H1070" class="sep3"/>
+<text x="730" y="292" class="tm">resource</text>
+<text x="1060" y="292" class="ts" text-anchor="end">mcp:dbhub</text>
+<path d="M720,298 H1070" class="sep3"/>
+<text x="730" y="312" class="tm">status</text>
+<text x="1060" y="312" class="ts" text-anchor="end">success | failure | denied</text>
+<path d="M720,318 H1070" class="sep3"/>
+<text x="730" y="332" class="tm">duration_ms</text>
+<text x="1060" y="332" class="ts" text-anchor="end">0 이상 정수</text>
+<path d="M720,338 H1070" class="sep3"/>
+<text x="730" y="352" class="tm">error_code</text>
+<text x="1060" y="352" class="ts" text-anchor="end">success면 null</text>
+<path d="M720,358 H1070" class="sep3"/>
+<text x="730" y="372" class="tm">metadata</text>
+<text x="1060" y="372" class="ts" text-anchor="end">JSONB · 허용 키만 · ≤1KB</text>
+<path d="M30,368.0 L18,368.0 L18,88.0 L29,88.0" class="e e-neu" marker-end="url(#r-neu)"/>
+<path d="M340,318.0 L326,318.0 L326,88.0 L339,88.0" class="e e-neu" marker-end="url(#r-neu)"/>
+<path d="M620,88.0 L655,88.0 L655,148.0 L719,148.0" class="e e-pol dash" marker-end="url(#r-pol)"/>
+<path d="M620,258.0 L675,258.0 L675,168.0 L719,168.0" class="e e-pol dash" marker-end="url(#r-pol)"/>
+<text x="668" y="286" class="lbl lbl-pol" text-anchor="middle">같은 ID 값</text>
+<text x="668" y="302" class="lbl lbl-pol" text-anchor="middle">FK 없음</text>
+<text x="720" y="400" class="tm">UNIQUE (agent_id, session_id, sequence_no) → 409</text>
+<text x="720" y="418" class="tm">CHECK success ⇔ error_code IS NULL</text>
+<text x="720" y="436" class="tm">CHECK metadata는 객체, 1024바이트 이하</text>
+<text x="720" y="454" class="tm">INDEX (agent_id, timestamp) · (session_id, timestamp)</text>
+<text x="720" y="472" class="tm">INDEX (timestamp, log_id) · (request_id)</text>
+<text x="720" y="500" class="ts">식별자 규칙 (두 API 공통): 1–128자</text>
+<text x="720" y="518" class="tm">^[A-Za-z0-9][A-Za-z0-9_.:/-]*$</text>
+<text x="340" y="400" class="ts">subject_id는 FK가 아니라 API가 존재를 검사</text>
+<text x="340" y="418" class="ts">사용자·에이전트·서버는 삭제 없이 is_active=false</text></svg></div>
+    <figcaption><b>그림 5.</b> 보라 점선은 DB 경계를 넘는 ID 약속입니다. 콘솔에 등록한 사용자·에이전트 ID와 Gateway 환경변수가 같아야 정책이 맞고, 로그를 사람과 에이전트에 연결할 수 있습니다.</figcaption>
+  </figure>
+</section>
+
+<section id="runtime">
+  <h2>실행 구성과 설정</h2>
+  <p>API는 모두 127.0.0.1에만 열리고, DB는 Compose 내부망에서만 접근합니다. <code>compose.local.yaml</code>을 겹치면 로컬 개발용으로 DB 포트가 열립니다.</p>
+  <div class="tablewrap"><table class="mid"><thead><tr><th>구성요소</th><th>실행</th><th>주소</th><th>저장소</th></tr></thead><tbody><tr><td><b>log-api</b> <small>app/</small></td><td>Compose · Python 3.13 · uvicorn</td><td><code>127.0.0.1:8000</code></td><td>—</td></tr><tr><td><b>log-db</b></td><td>Compose · <code>postgres:17.5</code></td><td>내부 5432 <small>(선택 127.0.0.1:5432)</small></td><td>volume <code>log-data</code></td></tr><tr><td><b>admin-api</b> <small>admin-backend/</small></td><td>Compose · Python 3.13 · uvicorn</td><td><code>127.0.0.1:8001</code></td><td>—</td></tr><tr><td><b>control-db</b></td><td>Compose · <code>postgres:17.5</code></td><td>내부 5432 <small>(선택 127.0.0.1:5434)</small></td><td>volume <code>control-data</code></td></tr><tr><td><b>관리자 콘솔</b> <small>admin-frontend/</small></td><td>호스트 · <code>npm run dev</code> (Vite 6)</td><td><code>localhost:5173</code></td><td>—</td></tr><tr><td><b>MCP Gateway</b> <small>mcp-gateway/</small></td><td>Claude Code가 실행 · Node.js ≥ 22.5</td><td>포트 없음 (stdio)</td><td><code>logs/</code></td></tr><tr><td><b>DBHub 1.5.0</b></td><td>Gateway의 자식 프로세스</td><td>포트 없음 (stdio)</td><td>—</td></tr></tbody></table></div>
+  <div class="two" style="margin-top:0">
+    <div class="tablewrap"><table class="mid"><thead><tr><th>Gateway 환경변수</th><th>기본값</th><th>쓰임</th></tr></thead><tbody><tr><td><code>GATEWAY_USER_ID</code> / <code>GATEWAY_AGENT_ID</code></td><td><code>local-user</code> / <code>dbhub-agent</code></td><td>행동 로그와 정책 확인의 주체. 콘솔에 같은 ID로 등록해야 허용됨</td></tr><tr><td><code>GATEWAY_POLICY_API_URL</code></td><td>없음 (꺼짐)</td><td>예: <code>http://127.0.0.1:8001/api/policy/check</code></td></tr><tr><td><code>GATEWAY_POLICY_TIMEOUT_MS</code></td><td>2000</td><td>정책 확인 제한 시간</td></tr><tr><td><code>GATEWAY_DATABASE</code> / <code>GATEWAY_SERVER_ID</code></td><td>DSN의 DB 이름 → <code>--demo</code>면 <code>dbhub_demo</code></td><td>정책 확인의 database, server_id</td></tr><tr><td><code>GATEWAY_LOG_API_URL</code></td><td><code>http://127.0.0.1:8000/api/v1/logs</code></td><td>행동 이벤트 전송 주소</td></tr><tr><td><code>GATEWAY_LOG_ENABLED</code></td><td>true</td><td>false면 원본 파일만 기록</td></tr><tr><td><code>GATEWAY_LOG_DIR</code> / <code>GATEWAY_OUTBOX_DIR</code></td><td>저장소 <code>logs/</code> / 그 아래 <code>behavior-outbox</code></td><td>원본 파일과 전송 대기열 위치</td></tr><tr><td><code>GATEWAY_HEARTBEAT_MS</code></td><td>30000</td><td><code>last_seen_at</code> 갱신 주기</td></tr><tr><td><code>GATEWAY_PG_CONTAINER</code></td><td>없음</td><td>지정하면 그 컨테이너 로그를 <code>5_postgres.log</code>로</td></tr></tbody></table></div>
+    <div class="tablewrap"><table class="mid"><thead><tr><th>그 밖의 설정</th><th>기본값</th><th>쓰임</th></tr></thead><tbody><tr><td><code>POSTGRES_DB / USER / PASSWORD</code></td><td><code>sentinel_logs</code> / <code>sentinel</code> / .env 필수</td><td>Log API와 log-db</td></tr><tr><td><code>DB_HOST</code> / <code>DB_PORT</code></td><td><code>localhost</code> / 5432 (Compose는 log-db)</td><td>Log API의 DB 주소</td></tr><tr><td><code>CONTROL_POSTGRES_*</code></td><td><code>control_db</code> / <code>sentinel_admin</code> / 비우면 POSTGRES_PASSWORD</td><td>control-db 계정</td></tr><tr><td><code>ADMIN_DB_HOST / PORT / NAME / USER / PASSWORD</code></td><td><code>localhost</code> / 5434 / …</td><td>Admin API의 DB 주소</td></tr><tr><td><code>ADMIN_DATABASE_URL</code></td><td>없음</td><td>지정하면 위 값 대신 사용 (예: SQLite)</td></tr><tr><td><code>ADMIN_CORS_ORIGINS</code></td><td><code>localhost:5173</code>, <code>127.0.0.1:5173</code></td><td>콘솔 개발 서버 허용</td></tr><tr><td><code>ADMIN_API_URL</code> (콘솔)</td><td><code>http://127.0.0.1:8001</code></td><td>Vite 프록시 대상</td></tr></tbody></table></div>
+  </div>
+</section>
+
+<section id="gaps">
+  <h2>아직 없는 연결</h2>
+  <p>그림 1의 회색 점선과 각 README의 TODO를 모은 것입니다.</p>
+  <ul class="gaps"><li><b>인증 (T-03)</b><span>관리자 로그인(B-01, 콘솔 F-01), 관리 API 토큰, <code>policy/check</code> 전용 토큰. 지금은 세 API 모두 인증 없이 127.0.0.1에만 열려 있다.</span></li><li><b>에이전트 토큰 (B-03)</b><span><code>agent.token_hash</code> 칸만 있다. 발급 API는 인증 작업 때 추가.</span></li><li><b>로그 조회·통계 (B-07, B-08)</b><span>콘솔의 대시보드·행동 로그 화면은 자리만 있다. Admin API가 sentinel_logs를 읽는 방식은 정해지지 않았다.</span></li><li><b>이상탐지·알림 (B-09, B-10)</b><span>탐지 결과 형식이 확정되면 콘솔 이상 알림 화면에 연결한다.</span></li><li><b>권한 단위 (Q1)</b><span>정책 범위는 DATABASE만. SCHEMA·TABLE 단위가 정해지면 action·tables를 판정에 쓴다.</span></li><li><b>전송 보안</b><span>Gateway ↔ API 구간의 TLS, 생산자 신원 확인. user_id·agent_id는 지금 인증된 신원이 아니라 라벨이다.</span></li><li><b>실환경 검증</b><span>Gateway → Log API → PostgreSQL은 데모 SQLite로 검증했다. 실제 업무 DB와 Claude Code 화면 연결은 별도.</span></li></ul>
+</section>
+
+<footer>출처: compose.yaml, mcp-gateway/src (index.ts, policy-gate.ts, behavior-logger.ts, raw-logger.ts), app/, admin-backend/admin_api/, admin-frontend/src/lib/api.ts, docs/API_SPEC.md, docs/DB_SCHEMA.md, docs/GATEWAY_PIPELINE.md</footer>
+</div>

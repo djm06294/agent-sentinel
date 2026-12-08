@@ -24,10 +24,10 @@ Gateway는 Python용 .env를 읽지 않는다. MCP 클라이언트의 환경 설
 - sequence_no: 요청을 받은 순서대로 0부터. 응답 순서가 바뀌어도 유지한다.
 - timestamp: 요청 수신 시각. duration_ms: 응답까지 걸린 시간.
 - tool_name: execute_sql 또는 search_objects. 그 밖의 도구는 unknown_tool.
-- action=tool_call, resource=mcp:dbhub 고정. SQL에서 테이블이나 읽기·쓰기 여부를 추측하지 않는다.
+- action: execute_sql이면 Gateway 안에서 SQL을 분석한 종류(read·insert·update·delete·ddl·privilege·other·unknown), search_objects면 search, 그 밖은 tool_call. resource=mcp:dbhub 고정. 규칙은 [GATEWAY_LOG_SPEC](GATEWAY_LOG_SPEC.md).
 - 성공 응답은 success. JSON-RPC 오류, isError, DBHub success=false는 failure와 고정 오류 코드.
 - 120초 동안 응답이 없으면 MCP_RESPONSE_TIMEOUT, 종료 때까지 응답이 없으면 MCP_SESSION_ENDED. 실제 DB 작업의 성패는 모르며, 뒤늦은 응답으로 이벤트를 고치지 않는다.
-- metadata는 transport=stdio, resource_type=service만. SQL, 인수, 결과 행, 오류 메시지 원문은 보내지 않는다.
+- metadata: transport=stdio, resource_type=service, request_bytes(요청 크기), tables·table_count(SQL의 테이블 이름과 수), result_count·rows_affected(받은 행 수, 바뀐 행 수). 모르는 값은 키를 생략한다. SQL, 인수, 결과 행, 오류 메시지 원문은 보내지 않는다.
 - 정책 확인(GATEWAY_POLICY_API_URL 지정 시)에서 차단된 호출은 DBHub로 보내지 않고 status=denied, error_code=차단 사유로 남긴다. duration_ms는 정책 확인에 걸린 시간이다.
 
 ## 전송·실패 처리

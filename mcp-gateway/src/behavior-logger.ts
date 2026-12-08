@@ -2,13 +2,44 @@ import { randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { summarizeToolCall, type SqlKind } from './sql-summary.js';
+
 type Message = Record<string, any>;
+export interface EventMetadata {
+  transport: 'stdio'; resource_type: 'service';
+  // docs/GATEWAY_LOG_SPEC.md 2절. 값을 모르면 키를 생략한다.
+  request_bytes?: number; tables?: string[]; table_count?: number;
+  result_count?: number; rows_affected?: number;
+}
 export interface BehaviorEvent {
   timestamp: string; user_id: string; agent_id: string; session_id: string;
   request_id: string; sequence_no: number; tool_name: string; action: string;
   resource: string; status: 'success' | 'failure' | 'denied'; duration_ms: number;
   error_code: string | null;
-  metadata: { transport: 'stdio'; resource_type: 'service' };
+  metadata: EventMetadata;
+}
+
+const MAX_INT = 2147483647;
+const WRITES = new Set<SqlKind>(['insert', 'update', 'delete']);
+
+/**
+ * DBHub execute_sql 응답의 statements[]에서 행 수만 센다 (docs/GATEWAY_LOG_SPEC.md 2절 "행 수를 세는 법").
+ * result_count: 에이전트가 받은 행 수. rows_affected: 쓰기 문장이 바꾼 행 수 (쓰기가 없으면 생략).
+ * 문장 수가 분석 결과와 다르면 종류를 모르는 것으로 센다.
+ */
+export function countRows(statements: unknown, kinds?: SqlKind[]): Pick<EventMetadata, 'result_count' | 'rows_affected'> | undefined {
+  if (!Array.isArray(statements)) return undefined;
+  const paired = kinds?.length === statements.length ? kinds : undefined;
+  let returned = 0;
+  let changed: number | undefined;
+  statements.forEach((statement, i) => {
+    const rows = Array.isArray(statement?.rows) ? statement.rows.length : 0;
+    const count = Number.isSafeInteger(statement?.count) && statement.count > 0 ? statement.count : 0;
+    const kind = paired?.[i];
+    returned += rows;
+    if ((kind && WRITES.has(kind)) || (!kind && rows === 0 && count > 0)) changed = (changed ?? 0) + count;
+  });
+  return { result_count: Math.min(returned, MAX_INT), ...(changed === undefined ? {} : { rows_affected: Math.min(changed, MAX_INT) }) };
 }
 export interface DeliveryOptions {
   url: string; dir: string; timeoutMs?: number; retryMs?: number;
@@ -100,7 +131,7 @@ export class EventOutbox {
   }
 }
 
-type Pending = { event: BehaviorEvent; started: number };
+type Pending = { event: BehaviorEvent; started: number; kinds?: SqlKind[] };
 export class BehaviorLogger {
   private pending = new Map<string, Pending>();
   private sequence = 0;
@@ -134,11 +165,17 @@ export class BehaviorLogger {
       if (this.pending.size >= 1000) { this.report('tracking_limit: tool call not recorded'); return; }
       // Only known public tool names are copied. Never copy arbitrary names/arguments/error messages.
       const tool = ['execute_sql', 'search_objects'].includes(msg.params?.name) ? msg.params.name : 'unknown_tool';
-      this.pending.set(key, { started: performance.now(), event: {
+      // SQL은 여기서 분석만 하고 종류·테이블 이름·크기만 남긴다. 정책 확인 전이라 차단된 호출에도 남는다.
+      const call = summarizeToolCall(msg.params?.name, msg.params?.arguments);
+      const sql = call.sql && call.sql.action !== 'unknown' ? call.sql : undefined;
+      this.pending.set(key, { started: performance.now(), kinds: sql?.statements, event: {
         timestamp: new Date().toISOString(), user_id: this.user, agent_id: this.agent,
         session_id: this.session, request_id: randomUUID(), sequence_no: this.sequence++,
-        tool_name: tool, action: 'tool_call', resource: 'mcp:dbhub', status: 'success',
-        duration_ms: 0, error_code: null, metadata: { transport: 'stdio', resource_type: 'service' },
+        tool_name: tool, action: call.action, resource: 'mcp:dbhub', status: 'success',
+        duration_ms: 0, error_code: null, metadata: {
+          transport: 'stdio', resource_type: 'service', request_bytes: call.requestBytes,
+          ...(sql ? { tables: sql.tables, table_count: sql.tableCount } : {}),
+        },
       }});
     } else if (this.pending.has(key) && !msg.method) {
       let error: string | null = null;
@@ -153,6 +190,13 @@ export class BehaviorLogger {
           }
         }
         if (parts.some(p => p && p.success === false)) error = 'TOOL_EXECUTION_FAILED';
+        else {
+          // 행 수만 센다. 행 내용은 남기지 않는다.
+          const call = this.pending.get(key)!;
+          const done = parts.find(p => p && p.success === true && Array.isArray(p.data?.statements));
+          const rows = done ? countRows(done.data.statements, call.kinds) : undefined;
+          if (rows) Object.assign(call.event.metadata, rows);
+        }
       }
       this.finish(key, error);
     }

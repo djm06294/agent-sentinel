@@ -14,6 +14,7 @@ import { RawLogger, type Direction, type EndReason } from './raw-logger.js';
 import { AgentIdentity } from './agent-kind.js';
 import { BehaviorLogger, EventOutbox } from './behavior-logger.js';
 import { databaseFromDbhubArgs, deniedResponse, PolicyClient, PolicyGate } from './policy-gate.js';
+import { loadSqlParser } from './sql-summary.js';
 
 const require = createRequire(import.meta.url);
 
@@ -40,6 +41,12 @@ if (process.env.GATEWAY_PG_CONTAINER) {
 }
 logInfo(`session_id=${rawLogger.sessionId}, 로그 저장 위치: ${rawLogger.dir}`);
 
+// SQL 분석기(행동 로그의 SQL 종류·테이블)는 중계를 기다리게 하지 않도록 백그라운드로 불러온다.
+// 불러오기 전이나 실패하면 SQL 종류가 unknown으로 기록될 뿐 중계는 그대로다.
+void loadSqlParser().then((ok) => {
+  if (!ok) logInfo('SQL 분석기를 불러오지 못함: SQL 종류는 unknown으로 기록');
+});
+
 // Default identity is a local label, not an authenticated user identity.
 const userId = process.env.GATEWAY_USER_ID ?? 'local-user';
 // 에이전트 종류: GATEWAY_AGENT_ID로 고정하지 않으면 initialize의 clientInfo로 알아낸다 (claude_code 등)
@@ -59,10 +66,13 @@ const behaviorLogger = process.env.GATEWAY_LOG_ENABLED === 'false' ? undefined :
   }),
   logInfo,
 );
-const child = spawn(process.execPath, [resolveDbhubEntry(), ...dbhubArgs], {
-  stdio: ['pipe', 'pipe', 'pipe'],
-  env: process.env,
-});
+// GATEWAY_REMOTE_URL을 지정하면 PC의 DBHub 대신 서버의 접근 게이트로 중계한다 (docs/BUSINESS_DB_ACCESS.md)
+const remoteUrl = process.env.GATEWAY_REMOTE_URL;
+const child = spawn(process.execPath,
+  remoteUrl ? [join(dirname(fileURLToPath(import.meta.url)), 'remote-bridge.js')]
+    : [resolveDbhubEntry(), ...dbhubArgs],
+  { stdio: ['pipe', 'pipe', 'pipe'], env: process.env });
+logInfo(remoteUrl ? `원격 접근 게이트 사용: ${remoteUrl}` : 'DBHub 로컬 실행');
 
 // DBHub의 stderr는 파일에 남기고, Claude Code 쪽 MCP 로그에서도 보이도록 그대로 흘려보낸다
 child.stderr.on('data', (chunk: Buffer) => {

@@ -3,11 +3,6 @@
 {$SITE_ADDRESS} {
 	encode zstd gzip
 
-	# 아직 앱 로그인(T-03)이 없으므로 모든 경로를 웹 서버에서 막는다
-	basic_auth {
-		{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
-	}
-
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
@@ -16,17 +11,31 @@
 		-Server
 	}
 
-	# 개발 서버(vite.config.ts) 프록시와 같은 규칙: 먼저 적은 경로가 먼저 맞는다
-	handle /api/v1/* {
-		reverse_proxy log-api:8000
+	# 접근 게이트: PC의 Gateway가 호출한다. 웹 기본 인증 대신 사용자 토큰으로 검사한다 (docs/BUSINESS_DB_ACCESS.md).
+	# /gate 접두어는 떼고 전달한다 (/gate/mcp → access-gate의 /mcp).
+	handle_path /gate/* {
+		reverse_proxy access-gate:8002
 	}
-	handle /api/* {
-		reverse_proxy admin-api:8001
-	}
+
+	# 나머지(관리자 콘솔·관리 API·로그 API)는 아이디·비밀번호로 막는다.
+	# 아직 앱 로그인(T-03)이 없으므로 웹 서버에서 막는다.
 	handle {
-		root * /srv
-		# React Router 주소(/policies 등)는 index.html로 돌려준다
-		try_files {path} /index.html
-		file_server
+		basic_auth {
+			{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
+		}
+
+		# 개발 서버(vite.config.ts) 프록시와 같은 규칙: 먼저 적은 경로가 먼저 맞는다
+		handle /api/v1/* {
+			reverse_proxy log-api:8000
+		}
+		handle /api/* {
+			reverse_proxy admin-api:8001
+		}
+		handle {
+			root * /srv
+			# React Router 주소(/policies 등)는 index.html로 돌려준다
+			try_files {path} /index.html
+			file_server
+		}
 	}
 }

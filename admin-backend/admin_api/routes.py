@@ -9,12 +9,14 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from admin_api import crud, policy_engine
+from admin_api import crud, policy_engine, tokens
 from admin_api.db import get_db
+from admin_api.errors import ApiError
 from admin_api.models import AccessPolicy, Agent, AgentUser, TargetServer
 from admin_api.schemas import (POLICY_TARGET_FIELDS, AgentCreate, AgentRead, AgentUpdate, AgentUserCreate,
                                AgentUserRead, AgentUserUpdate, PolicyCheckRequest, PolicyCheckResponse,
-                               PolicyCreate, PolicyRead, PolicyUpdate, ServerCreate, ServerRead, ServerUpdate)
+                               PolicyCreate, PolicyRead, PolicyUpdate, ServerCreate, ServerRead, ServerUpdate,
+                               TokenIssued)
 
 router = APIRouter(prefix='/api')
 DB = Depends(get_db)
@@ -44,6 +46,26 @@ def update_user(user_id: str, body: AgentUserUpdate, db: Session = DB):
     if 'agent_ids' in changes:
         crud.require_all(db, Agent, changes['agent_ids'], 'agent_ids')
     return crud.update(db, user, changes)
+
+
+@router.post('/agent-users/{user_id}/token', response_model=TokenIssued, status_code=201, tags=['agent-users'])
+def issue_token(user_id: str, db: Session = DB):
+    """토큰을 새로 발급한다. 기존 토큰은 즉시 무효가 된다. 원문은 이 응답에서 한 번만 보인다."""
+    user = crud.get_or_404(db, AgentUser, user_id)
+    if not user.is_active:
+        raise ApiError(409, 'inactive_user', f'Inactive user cannot receive a token: {user_id}')
+    token = tokens.generate_token()
+    user.token_hash = tokens.hash_token(token)
+    crud.save(db, user)
+    return TokenIssued(user_id=user_id, token=token)
+
+
+@router.delete('/agent-users/{user_id}/token', status_code=204, tags=['agent-users'])
+def revoke_token(user_id: str, db: Session = DB):
+    user = crud.get_or_404(db, AgentUser, user_id)
+    user.token_hash = None
+    crud.save(db, user)
+    return Response(status_code=204)
 
 
 @router.get('/departments', response_model=list[str], tags=['agent-users'])

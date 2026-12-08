@@ -12,3 +12,4 @@ mcp-gateway/
 **/node_modules
 **/dist
 admin-backend/
+!admin-backend/admin_api/
