@@ -37,13 +37,12 @@ docker compose run --rm --no-deps -v "${PWD}:/service" log-api python tools/run_
 |---|---|---|
 | tests/test_unit.py | 로그 API 입력 검증·오류 응답 | 불필요 |
 | tests/test_integration.py | 로그 저장·조회, 순번, 중복 409 | PostgreSQL |
-| tests/test_detector_rules.py | 탐지 기준 계산, 탐지 항목, 설정 검증 | 불필요 |
+| tests/test_detector_unit.py | 탐지기 설정 검증, 평소 기록이 모자랄 때의 고정 기준 | 불필요 |
 | tests/test_alerts_api.py | 알림 API 입력 검증 + 목록·상세·판정 | 일부 PostgreSQL |
-| tests/test_detector.py | 기준선, 탐지 항목, 늦은 도착, 멱등, 체크포인트, 동시 실행 | PostgreSQL |
 | tests/test_model.py | 학습 모델: 정상·첫 DELETE·시간대·대량 조회 판단, 알림 기준, 설명, 구간 특징 | 불필요 |
-| tests/test_model_cycle.py | 학습 모델 주기: 잴 구간, 기록 부족, 늦은 로그 재측정, 학습 제외 구간, 특징 묶음 선택, 새 테이블, 동시 실행 | PostgreSQL |
+| tests/test_detector.py | 탐지 주기: 학습 모델 판단, 기록 부족 시 고정 기준, 학습 기간·제외 구간, 새 테이블, 늦은 로그 재측정·판정 유지, 잴 구간, 밀린 구간 순서, 동시 실행 | PostgreSQL |
 | tests/test_schema.py | 0002·0003 마이그레이션, 모델 일치, 제약 조건 | PostgreSQL |
-| tests/test_detection_report.py | 기준값 조정 리포트 | PostgreSQL |
+| tests/test_detection_report.py | 탐지 설정 조정 리포트 | PostgreSQL |
 
 ## 수동 확인 도구
 
@@ -54,8 +53,8 @@ docker compose run --rm --no-deps -v "${PWD}:/service" log-api python tools/run_
 | `postman/Agent-Sentinel.postman_collection.json` | `base_url`을 `http://localhost:8000`으로 두고 Collection Runner로 전체 실행. 저장 201, 조회 200, 잘못된 요청 422 |
 | `.venv\Scripts\python.exe tools/smoke_test.py` | 로그 1건 저장·조회, 같은 요청 재전송 409 |
 | `.venv\Scripts\python.exe tools/verify_gateway_pipeline.py` | 실제 Gateway → 로그 API → PostgreSQL ([GATEWAY_PIPELINE](GATEWAY_PIPELINE.md)) |
-| `.venv\Scripts\python.exe tools/simulate_anomalies.py` | 탐지기가 켜진 상태에서 `demo-user`로 평소 기록 7일치와 이상 행동 3가지(약 650건, SQL 분석 값 포함)를 보내고 알림을 기다림. 학습 모델이면 BEHAVIOR_ANOMALY 3건 |
-| `docker compose exec log-detector python tools/detection_report.py` | 기준값 조정 리포트, 읽기 전용 ([ANOMALY_DETECTION](ANOMALY_DETECTION.md) 9절) |
+| `.venv\Scripts\python.exe tools/simulate_anomalies.py` | 탐지기가 켜진 상태에서 `demo-user`로 평소 기록 7일치와 이상 행동 3가지(약 650건, SQL 분석 값 포함)를 보내고 알림을 기다림. BEHAVIOR_ANOMALY 3건 |
+| `docker compose exec log-detector python tools/detection_report.py` | 탐지 설정 조정 리포트, 읽기 전용 ([ANOMALY_DETECTION](ANOMALY_DETECTION.md) 9절) |
 
 `examples/`의 JSON 6개는 단위 테스트와 수동 확인에 쓰는 합성 로그다. `06_sequence.json`은 배열이라 항목별로 POST한다.
 

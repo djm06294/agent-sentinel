@@ -1,4 +1,4 @@
-"""이상탐지 스키마 0002 (docs/ANOMALY_DETECTION.md 6절): 마이그레이션 왕복, 모델 일치, 제약 조건."""
+"""이상탐지 스키마 0002·0003 (docs/ANOMALY_DETECTION.md 6절): 마이그레이션 왕복, 모델 일치, 제약 조건."""
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -10,7 +10,7 @@ from sqlalchemy import CheckConstraint, func, insert, inspect, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 
-from app.db.models import AnomalyAlert, Base, DetectorState, WindowScore
+from app.db.models import AnomalyAlert, Base, WindowScore
 
 pytestmark = pytest.mark.integration
 
@@ -43,9 +43,18 @@ def schema(connection):
 
 def test_migration_roundtrip(connection):
     config = alembic_config(connection)
+
+    def at_head():
+        tables, log_indexes = schema(connection)
+        assert {'anomaly_alerts', 'window_scores'} <= tables
+        # 학습 모델로 합친 탐지기는 체크포인트를 쓰지 않는다 (0003)
+        assert 'detector_state' not in tables and 'ix_logs_received' not in log_indexes
+
+    at_head()
+    command.downgrade(config, '0002')
     tables, log_indexes = schema(connection)
-    assert {'anomaly_alerts', 'detector_state', 'window_scores'} <= tables
-    assert 'ix_logs_received' in log_indexes
+    assert 'detector_state' in tables and 'ix_logs_received' in log_indexes
+    assert 'window_scores' not in tables
 
     command.downgrade(config, '0001')
     tables, log_indexes = schema(connection)
@@ -54,9 +63,7 @@ def test_migration_roundtrip(connection):
     assert 'behavior_logs' in tables
 
     command.upgrade(config, 'head')
-    tables, log_indexes = schema(connection)
-    assert {'anomaly_alerts', 'detector_state', 'window_scores'} <= tables
-    assert 'ix_logs_received' in log_indexes
+    at_head()
 
 
 def test_models_match_migration(connection):
@@ -180,13 +187,3 @@ def test_one_score_per_window(connection):
             connection.execute(insert(WindowScore).values(**score(result='anomalous', score=9.0)))
     assert caught.value.orig.diag.constraint_name == 'uq_score_window'
 
-
-def test_detector_state_checkpoint(connection):
-    first = START
-    connection.execute(insert(DetectorState).values(name='default', last_received_at=first))
-    statement = pg_insert(DetectorState).values(name='default', last_received_at=first + timedelta(seconds=30))
-    connection.execute(statement.on_conflict_do_update(index_elements=['name'], set_={
-        'last_received_at': statement.excluded.last_received_at, 'updated_at': func.now()}))
-    rows = connection.execute(select(DetectorState)).all()
-    assert [(r.name, r.last_received_at) for r in rows] == [('default', first + timedelta(seconds=30))]
-    assert rows[0].updated_at is not None

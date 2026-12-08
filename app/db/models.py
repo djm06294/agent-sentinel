@@ -24,8 +24,6 @@ class BehaviorLog(Base):
         Index('ix_logs_session_time', 'session_id', 'timestamp'),
         Index('ix_logs_time', 'timestamp', 'log_id'),
         Index('ix_logs_request', 'request_id'),
-        # 이상탐지기가 새로 저장된 로그를 고를 때 쓴다 (docs/ANOMALY_DETECTION.md 6절).
-        Index('ix_logs_received', 'received_at'),
     )
     log_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -44,6 +42,7 @@ class BehaviorLog(Base):
     metadata_json: Mapped[dict] = mapped_column('metadata', JSONB, nullable=False, default=dict)
 
 
+# 탐지기는 BEHAVIOR_ANOMALY만 만든다. 앞의 셋은 학습 모델로 합치기 전의 기준값 탐지가 만든 알림이다.
 ALERT_RULES = ('CALL_SPIKE', 'FAILURE_SPIKE', 'UNUSUAL_HOUR', 'BEHAVIOR_ANOMALY')
 ALERT_STATUSES = ('open', 'normal', 'suspicious')
 
@@ -68,7 +67,7 @@ class AnomalyAlert(Base):
         CheckConstraint("jsonb_typeof(baseline) = 'object'", name='ck_alert_baseline'),
         Index('ix_alerts_time', 'window_start', 'alert_id'),
         Index('ix_alerts_status_time', 'status', 'window_start'),
-        # 기준선에서 뺄 구간(open·suspicious)을 주체별로 찾는다.
+        # 학습 데이터에서 뺄 구간(open·suspicious)을 주체별로 찾는다.
         Index('ix_alerts_subject_status', 'user_id', 'agent_id', 'status'),
     )
     alert_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
@@ -93,8 +92,9 @@ SCORE_RESULTS = ('normal', 'anomalous', 'no_model')
 
 
 class WindowScore(Base):
-    """학습 모델이 잰 10분 구간 (docs/ANOMALY_DETECTION.md 12절). 같은 구간을 다시 재지 않게 정상도 남긴다.
-    호출 수가 바뀌면(늦게 온 로그) 다시 재고 이 행을 고친다. no_model은 평소 기록이 모자라 재지 못한 구간이다."""
+    """탐지기가 잰 10분 구간 (docs/ANOMALY_DETECTION.md 5절). 같은 구간을 다시 재지 않게 정상도 남긴다.
+    호출 수가 바뀌면(늦게 온 로그) 다시 재고 이 행을 고친다. no_model은 평소 기록이 모자라 모델 없이
+    고정 기준으로만 본 구간이다."""
     __tablename__ = 'window_scores'
     __table_args__ = (
         UniqueConstraint('user_id', 'agent_id', 'window_start', name='uq_score_window'),
@@ -115,11 +115,3 @@ class WindowScore(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
                                                  onupdate=func.now(), nullable=False)
 
-
-class DetectorState(Base):
-    """탐지기 체크포인트. 행은 name='default' 하나뿐이다."""
-    __tablename__ = 'detector_state'
-    name: Mapped[str] = mapped_column(String(64), primary_key=True)
-    last_received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
-                                                 onupdate=func.now(), nullable=False)

@@ -1,4 +1,4 @@
-"""평소 행동 학습 모델과 구간 특징 단위 테스트 (docs/ANOMALY_DETECTION.md 12절, DB 불필요)."""
+"""평소 행동 학습 모델과 구간 특징 단위 테스트 (docs/ANOMALY_DETECTION.md 4절, DB 불필요)."""
 from types import SimpleNamespace
 
 import pytest

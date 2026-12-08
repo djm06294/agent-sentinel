@@ -1,4 +1,4 @@
-"""10분 구간의 행동 특징 (docs/ANOMALY_DETECTION.md 12절).
+"""10분 구간의 행동 특징 (docs/ANOMALY_DETECTION.md 4절).
 
 학습 모델이 평소 행동을 배우고 이번 행동과 비교하는 숫자다. SQL 원문·테이블 이름은 특징 밖으로 내보내지 않는다.
 """

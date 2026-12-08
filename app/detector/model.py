@@ -1,4 +1,4 @@
-"""평소 행동 학습 모델 (docs/ANOMALY_DETECTION.md 12절).
+"""평소 행동 학습 모델 (docs/ANOMALY_DETECTION.md 4절).
 
 주체(사용자·에이전트)마다 평소 10분 구간들의 특징을 학습하고, 새 구간이 그중 가장 비슷한 구간들과 얼마나
 다른지(벗어남 점수)를 잰다. k-최근접 이웃 거리 기반의 비지도 이상탐지다. 정상 기록만으로 학습하며 정답 표시가 필요 없다.
@@ -30,6 +30,11 @@ class Difference:
         return {'aspect': self.aspect, 'usual': self.usual, 'current': self.current}
 
 
+def severity(ratio: float) -> str:
+    """확인 우선순위. ratio는 이번 값 ÷ 알림 기준."""
+    return 'high' if ratio >= 2 else 'medium' if ratio >= 1.5 else 'low'
+
+
 @dataclass(frozen=True)
 class Verdict:
     score: float
@@ -39,8 +44,7 @@ class Verdict:
 
     @property
     def severity(self) -> str:
-        ratio = self.score / self.threshold
-        return 'high' if ratio >= 2 else 'medium' if ratio >= 1.5 else 'low'
+        return severity(self.score / self.threshold)
 
 
 def _columns(feature: Feature, value: float) -> list[float]:

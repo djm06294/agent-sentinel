@@ -1,6 +1,6 @@
 # Gateway 행동 로그 확장 명세 (초안)
 
-팀 합의 전이다. 로그 API(`app/schemas/log.py`)와 학습 모델([ANOMALY_DETECTION](ANOMALY_DETECTION.md) 12절)은 이 명세를 반영했다.
+팀 합의 전이다. 로그 API(`app/schemas/log.py`)와 학습 모델([ANOMALY_DETECTION](ANOMALY_DETECTION.md) 4절)은 이 명세를 반영했다.
 Gateway 구현(`sql-summary.ts`, `behavior-logger.ts`)은 따로 반영한다. 전송 규칙은 [GATEWAY_PIPELINE](GATEWAY_PIPELINE.md)을 따른다.
 
 ## 1. 목적과 범위
@@ -15,7 +15,7 @@ Gateway 구현(`sql-summary.ts`, `behavior-logger.ts`)은 따로 반영한다. �
 | 요청 크기 | `metadata.request_bytes` (새 필드) | 요청의 `arguments` |
 
 넣지 않는 것: SQL 원문, 조건 값, 조회 결과, 오류 메시지, 컬럼, 쿼리 해시, 응답 크기, 대상 DB, 역할.
-이 명세는 로그를 남기는 데까지다. 학습 모델이 쓰는 방법은 ANOMALY_DETECTION 12절에 있고, 정책 판정(Q1)에 쓰는 것은 따로 정한다.
+이 명세는 로그를 남기는 데까지다. 학습 모델이 쓰는 방법은 ANOMALY_DETECTION 4절에 있고, 정책 판정(Q1)에 쓰는 것은 따로 정한다.
 
 ## 2. 필드
 
@@ -119,7 +119,7 @@ SQL 분석기는 **`libpg-query` 18.3.0**(MIT, WASM이라 설치 시 빌드 없�
 
 - GATEWAY_PIPELINE: action과 metadata 설명.
 - API_SPEC, DB_SCHEMA: metadata 표와 예시.
-- ANOMALY_DETECTION: 2절 데이터, 12절 학습 모델의 구간 특징.
+- ANOMALY_DETECTION: 2절 데이터, 4절 학습 모델의 구간 특징.
 
 ## 7. 검증 (완료 기준)
 
@@ -159,4 +159,4 @@ Node 22.5에서는 아직 실행해 보지 않았다.
 1. SQL을 Gateway 안에서 분석하는 것 (Gateway 담당). 현재 원칙을 바꾼다.
 2. `action`의 뜻을 `tool_call` 고정에서 SQL 종류로 바꾸는 것, `tables`를 저장하는 것 (로그 API·콘솔 담당).
 3. `libpg-query` 의존성 추가 (Gateway 담당).
-4. 테이블 이름의 쓰임. 지금은 학습 모델이 처음 쓴 테이블 수를 세는 데만 쓰고, 알림에는 남기지 않는다(ANOMALY_DETECTION 12절).
+4. 테이블 이름의 쓰임. 지금은 학습 모델이 처음 쓴 테이블 수를 세는 데만 쓰고, 알림에는 남기지 않는다(ANOMALY_DETECTION 4절).

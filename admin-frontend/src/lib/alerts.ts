@@ -4,19 +4,23 @@
  */
 import { ApiError, request } from '@/lib/api'
 
+/** 탐지기는 BEHAVIOR_ANOMALY만 만든다. 앞의 셋은 학습 모델로 합치기 전에 만들어진 알림이다. */
 export type RuleId = 'CALL_SPIKE' | 'FAILURE_SPIKE' | 'UNUSUAL_HOUR' | 'BEHAVIOR_ANOMALY'
 export type AlertStatus = 'open' | 'normal' | 'suspicious'
 
 export type Severity = 'low' | 'medium' | 'high'
 
-/** 학습 모델이 꼽은, 평소와 가장 다른 점 */
+/** 평소와 가장 다른 점 (고정 기준이면 기준과 이번 값) */
 export interface Difference {
   aspect: string
   usual: string
   current: string
 }
 
-/** 알림을 만들 때의 기준선. type이 fixed면 기록이 부족해 고정 기준을 쓴 것이고, model이면 학습 모델의 판단이 들어 있다. */
+/**
+ * 알림을 만들 때의 판단 근거. model이면 학습 모델의 판단, fixed면 평소 기록이 부족해 고정 기준과 비교한 것이다.
+ * subject와 mean·std·hour는 합치기 전 알림(CALL_SPIKE 등)에만 있다.
+ */
 export interface AlertBaseline {
   type: 'subject' | 'fixed' | 'model'
   period_start: string
@@ -120,7 +124,7 @@ export const RULES: Record<RuleId, { name: string; description: string }> = {
   BEHAVIOR_ANOMALY: {
     name: '평소와 다른 행동',
     description:
-      '이 사용자·에이전트의 평소 행동을 학습한 모델과 비교해 크게 벗어났습니다. 평소에 없던 일일 뿐 위험하다는 뜻은 아니니 근거 로그를 확인하세요.',
+      '이 사용자·에이전트의 평소 행동을 학습한 모델과 비교해 크게 벗어났습니다(평소 기록이 부족하면 고정 기준과 비교합니다). 평소에 없던 일일 뿐 위험하다는 뜻은 아니니 근거 로그를 확인하세요.',
   },
 }
 

@@ -66,7 +66,7 @@ export function AlertDetailDialog({
               </dd>
             </dl>
 
-            {current.baseline.type === 'model' && (
+            {current.rule_id === 'BEHAVIOR_ANOMALY' && (
               <div className="space-y-2 rounded-md border px-4 py-3 text-sm">
                 <p>{current.baseline.reason}</p>
                 {!!current.baseline.differences?.length && (
@@ -74,15 +74,25 @@ export function AlertDetailDialog({
                     {current.baseline.differences.map((d, i) => (
                       <li key={i}>
                         <strong>{d.aspect}</strong>
-                        <span className="text-muted-foreground"> · 평소 {d.usual} → 이번 {d.current}</span>
+                        <span className="text-muted-foreground">
+                          {' '}
+                          · {current.baseline.type === 'model' ? '평소 ' : ''}
+                          {d.usual} → 이번 {d.current}
+                        </span>
                       </li>
                     ))}
                   </ul>
                 )}
                 <p className="text-muted-foreground text-xs">
-                  확인 우선순위 {SEVERITY_LABEL[current.baseline.severity ?? 'low']} · 벗어남 점수 {current.baseline.score} (알림 기준{' '}
-                  {current.baseline.threshold}) · 모델 {current.baseline.model}
-                  {current.baseline.features === 'sql' ? ' (SQL 특징 포함)' : ' (기본 특징)'}
+                  확인 우선순위 {SEVERITY_LABEL[current.baseline.severity ?? 'low']}
+                  {current.baseline.type === 'model' && (
+                    <>
+                      {' '}
+                      · 벗어남 점수 {current.baseline.score} (알림 기준 {current.baseline.threshold}) · 모델{' '}
+                      {current.baseline.model}
+                      {current.baseline.features === 'sql' ? ' (SQL 특징 포함)' : ' (기본 특징)'}
+                    </>
+                  )}
                 </p>
               </div>
             )}

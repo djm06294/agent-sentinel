@@ -1,6 +1,6 @@
 """python -m app.detector [--once]
 
-DETECT_METHOD=model(기본)이면 평소 행동을 학습한 모델로, rules면 기준값으로 탐지한다.
+평소 행동을 학습한 모델로 평소와 다른 행동을 찾는다 (docs/ANOMALY_DETECTION.md 4·5절).
 종료 코드: 0 정상, 1 DB 오류(--once 또는 시작 시), 2 설정 오류.
 """
 import argparse
@@ -13,7 +13,6 @@ from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.detector.config import DetectorSettings
-from app.detector.model_cycle import run_model_forever, run_model_once
 from app.detector.runner import check_timezone, make_engine, run_forever, run_once
 
 logger = logging.getLogger('sentinel.detector')
@@ -30,13 +29,11 @@ def main(argv: list[str] | None = None) -> int:
     except ValidationError as error:
         logger.error('invalid detector settings:\n%s', error)
         return 2
-    use_model = cfg.detect_method == 'model'
     engine = make_engine()
     try:
         check_timezone(engine, cfg.detect_timezone)
         if args.once:
-            result = run_model_once(engine, cfg) if use_model else run_once(engine, cfg)
-            logger.info('cycle: %s', result.describe())
+            logger.info('cycle: %s', run_once(engine, cfg).describe())
             return 0
     except ValueError as error:
         logger.error('%s', error)
@@ -52,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     for signum in (signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, lambda *_: stop.set())
     try:
-        (run_model_forever if use_model else run_forever)(engine, cfg, stop)
+        run_forever(engine, cfg, stop)
     finally:
         engine.dispose()
     return 0
