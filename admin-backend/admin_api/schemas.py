@@ -75,6 +75,12 @@ class AgentUserRead(Output):
 
 
 # ── 에이전트 종류 (B-03) ──────────────────────────────────
+class TokenIssued(BaseModel):
+    """발급 응답. token 원문은 이 응답에서만 보인다 (DB에는 해시만 저장)."""
+    user_id: str
+    token: str
+
+
 class AgentCreate(Input):
     id: AgentKind
     name: Name

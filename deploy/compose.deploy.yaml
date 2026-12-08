@@ -24,7 +24,62 @@ services:
         condition: service_healthy
       log-api:
         condition: service_healthy
+      access-gate:
+        condition: service_started
+    restart: unless-stopped
+  # 업무 DB (에이전트가 조회하는 대상). 포트는 열지 않는다.
+  # init/*.sql은 데이터 볼륨이 비어 있을 때 한 번만 실행된다 (business-db/init/enterprise_db.sql).
+  business-db:
+    image: postgres:17.5-bookworm
+    environment:
+      POSTGRES_DB: ${BUSINESS_POSTGRES_DB:-enterprise_db}
+      POSTGRES_USER: ${BUSINESS_POSTGRES_USER:-sentinel_biz}
+      POSTGRES_PASSWORD: ${BUSINESS_POSTGRES_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}
+      # 읽기 전용 계정(sentinel_biz_ro)의 비밀번호. init/00_roles.sh가 만든다
+      BUSINESS_RO_PASSWORD: ${BUSINESS_RO_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}
+    volumes:
+      - business-data:/var/lib/postgresql/data
+      - ./business-db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  # DBHub: 업무 DB에 읽기 전용으로 접속하는 MCP 서버. 외부 포트는 열지 않는다. access-gate만 호출한다.
+  dbhub:
+    build:
+      context: ./deploy
+      dockerfile: dbhub.Dockerfile
+    environment:
+      BUSINESS_RO_USER: sentinel_biz_ro
+      BUSINESS_RO_PASSWORD: ${BUSINESS_RO_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}
+      BUSINESS_POSTGRES_DB: ${BUSINESS_POSTGRES_DB:-enterprise_db}
+      # 게이트가 보내는 Host 헤더(dbhub:8080)를 허용한다 (DBHub의 Host 검사)
+      DBHUB_ALLOWED_HOSTS: dbhub:8080
+      # 게이트 전용 토큰. DBHub는 이 토큰이 없으면 요청을 거부한다
+      DBHUB_AUTH_TOKEN: ${DBHUB_AUTH_TOKEN:?Set DBHUB_AUTH_TOKEN in .env}
+    depends_on:
+      business-db:
+        condition: service_healthy
+    restart: unless-stopped
+  # 접근 게이트: PC의 요청을 사용자 토큰·정책으로 검사한 뒤 DBHub로 넘긴다 (docs/BUSINESS_DB_ACCESS.md)
+  access-gate:
+    build:
+      context: .
+      dockerfile: access-gate/Dockerfile
+    environment:
+      CONTROL_DATABASE_URL: postgresql+psycopg://${CONTROL_POSTGRES_USER:-sentinel_admin}:${CONTROL_POSTGRES_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}@control-db:5432/${CONTROL_POSTGRES_DB:-control_db}
+      DBHUB_URL: http://dbhub:8080/mcp
+      DBHUB_AUTH_TOKEN: ${DBHUB_AUTH_TOKEN:?Set DBHUB_AUTH_TOKEN in .env}
+      GATE_DATABASE: ${BUSINESS_POSTGRES_DB:-enterprise_db}
+    depends_on:
+      control-db:
+        condition: service_healthy
+      dbhub:
+        condition: service_started
     restart: unless-stopped
 volumes:
   caddy-data:
   caddy-config:
+  business-data:

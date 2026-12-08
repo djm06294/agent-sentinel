@@ -10,12 +10,24 @@ from admin_api.models import Base
 
 
 @pytest.fixture
-def client():
+def engine():
     # 테스트마다 새 인메모리 SQLite (외래키 검사 켬)
     engine = create_engine('sqlite://', connect_args={'check_same_thread': False}, poolclass=StaticPool)
     event.listen(engine, 'connect', lambda conn, _: conn.execute('PRAGMA foreign_keys=ON'))
     Base.metadata.create_all(engine)
+    yield engine
+    engine.dispose()
 
+
+@pytest.fixture
+def db_session(engine):
+    """API와 같은 DB를 직접 들여다볼 때 쓴다 (예: 해시가 저장됐는지 확인)."""
+    with Session(engine, expire_on_commit=False) as session:
+        yield session
+
+
+@pytest.fixture
+def client(engine):
     def override():
         with Session(engine, expire_on_commit=False) as session:
             yield session
@@ -24,7 +36,6 @@ def client():
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
-    engine.dispose()
 
 
 @pytest.fixture

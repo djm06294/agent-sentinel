@@ -59,10 +59,13 @@ const behaviorLogger = process.env.GATEWAY_LOG_ENABLED === 'false' ? undefined :
   }),
   logInfo,
 );
-const child = spawn(process.execPath, [resolveDbhubEntry(), ...dbhubArgs], {
-  stdio: ['pipe', 'pipe', 'pipe'],
-  env: process.env,
-});
+// GATEWAY_REMOTE_URL을 지정하면 PC의 DBHub 대신 서버의 접근 게이트로 중계한다 (docs/BUSINESS_DB_ACCESS.md)
+const remoteUrl = process.env.GATEWAY_REMOTE_URL;
+const child = spawn(process.execPath,
+  remoteUrl ? [join(dirname(fileURLToPath(import.meta.url)), 'remote-bridge.js')]
+    : [resolveDbhubEntry(), ...dbhubArgs],
+  { stdio: ['pipe', 'pipe', 'pipe'], env: process.env });
+logInfo(remoteUrl ? `원격 접근 게이트 사용: ${remoteUrl}` : 'DBHub 로컬 실행');
 
 // DBHub의 stderr는 파일에 남기고, Claude Code 쪽 MCP 로그에서도 보이도록 그대로 흘려보낸다
 child.stderr.on('data', (chunk: Buffer) => {
