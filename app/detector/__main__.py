@@ -1,5 +1,6 @@
 """python -m app.detector [--once]
 
+평소 행동을 학습한 모델로 평소와 다른 행동을 찾는다 (docs/ANOMALY_DETECTION.md 4·5절).
 종료 코드: 0 정상, 1 DB 오류(--once 또는 시작 시), 2 설정 오류.
 """
 import argparse

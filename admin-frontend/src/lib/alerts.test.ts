@@ -29,7 +29,7 @@ const base: Alert = {
   updated_at: '2026-12-01T05:19:01Z',
 }
 
-describe('알림 판단 근거 (문서 8절 문구)', () => {
+describe('합치기 전 알림의 판단 근거 (문서 8절 문구)', () => {
   it('호출 급증은 평소 평균과 기준을 보여준다', () => {
     expect(evidence(base)).toBe('10분 동안 호출 47건. 평소 평균 8건, 기준 20건')
   })
@@ -53,6 +53,28 @@ describe('알림 판단 근거 (문서 8절 문구)', () => {
       baseline: { ...base.baseline, mean: undefined, hour: 3, hour_active_days: 0 },
     }
     expect(evidence(alert)).toBe('03시에 호출 5건. 지난 14일 동안 이 시간대 사용 기록 없음')
+  })
+})
+
+describe('평소와 다른 행동 알림', () => {
+  it('모델이 꼽은 다른 점 제목을 근거로 보여준다', () => {
+    const alert: Alert = {
+      ...base,
+      rule_id: 'BEHAVIOR_ANOMALY',
+      baseline: { ...base.baseline, type: 'model', title: '삭제(DELETE)·바뀐 행(합계) 평소와 다름' },
+    }
+    expect(evidence(alert)).toBe('삭제(DELETE)·바뀐 행(합계) 평소와 다름')
+    expect(evidence({ ...alert, baseline: { ...alert.baseline, title: '' } })).toBe('평소와 다른 행동')
+  })
+
+  it('평소 기록이 부족해 고정 기준을 넘은 알림도 제목을 근거로 보여준다', () => {
+    const alert: Alert = {
+      ...base,
+      rule_id: 'BEHAVIOR_ANOMALY',
+      threshold: 1,
+      baseline: { ...base.baseline, type: 'fixed', mean: undefined, std: undefined, title: '호출 수가 고정 기준 이상' },
+    }
+    expect(evidence(alert)).toBe('호출 수가 고정 기준 이상')
   })
 })
 

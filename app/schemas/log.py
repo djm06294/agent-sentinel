@@ -10,6 +10,9 @@ from pydantic import (AwareDatetime, BaseModel, ConfigDict, Field,
 Identifier = Annotated[str, StringConstraints(strict=True, min_length=1, max_length=128,
                                              pattern=r'^[A-Za-z0-9][A-Za-z0-9_.:/-]*$')]
 Nonnegative = Annotated[int, Field(strict=True, ge=0, le=2147483647)]
+# Gateway가 SQL에서 뽑은 테이블 이름: table 또는 schema.table. 규칙 밖 이름은 Gateway가 'other'로 바꿔 보낸다.
+TableName = Annotated[str, StringConstraints(strict=True, max_length=127,
+                                            pattern=r'^[a-z_][a-z0-9_$]{0,62}(\.[a-z_][a-z0-9_$]{0,62})?$')]
 
 
 class Metadata(BaseModel):
@@ -19,6 +22,16 @@ class Metadata(BaseModel):
     retry_count: Annotated[int, Field(strict=True, ge=0, le=100)] | None = None
     transport: Literal['stdio', 'http', 'sse'] | None = None
     resource_type: Literal['table', 'record', 'file', 'service'] | None = None
+    request_bytes: Nonnegative | None = None
+    # metadata에서 유일하게 허용하는 배열 (docs/GATEWAY_LOG_SPEC.md 5절)
+    tables: Annotated[list[TableName], Field(strict=True, max_length=10)] | None = None
+    table_count: Annotated[int, Field(strict=True, ge=0, le=1000)] | None = None
+
+    @model_validator(mode='after')
+    def tables_within_count(self):
+        if self.tables is not None and self.table_count is not None and len(self.tables) > self.table_count:
+            raise ValueError('tables exceed table_count')
+        return self
 
 
 class LogCreate(BaseModel):

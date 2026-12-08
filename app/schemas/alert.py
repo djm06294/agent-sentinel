@@ -5,7 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-RuleId = Literal['CALL_SPIKE', 'FAILURE_SPIKE', 'UNUSUAL_HOUR']
+# 새 알림은 BEHAVIOR_ANOMALY뿐이다. 앞의 셋은 학습 모델로 합치기 전에 만들어진 알림을 조회하려고 남긴다.
+RuleId = Literal['CALL_SPIKE', 'FAILURE_SPIKE', 'UNUSUAL_HOUR', 'BEHAVIOR_ANOMALY']
 AlertStatus = Literal['open', 'normal', 'suspicious']
 
 

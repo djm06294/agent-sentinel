@@ -11,8 +11,10 @@ httpcore==1.0.9
 httpx==0.28.1
 idna==3.20
 iniconfig==2.3.1
+joblib==1.6.0
 Mako==1.4.3
 MarkupSafe==3.0.4
+numpy==2.5.5
 packaging==26.3
 pluggy==1.7.0
 psycopg==3.2.13
@@ -23,8 +25,11 @@ pydantic_core==2.41.5
 Pygments==2.21.0
 pytest==8.4.2
 python-dotenv==1.2.4
+scikit-learn==1.9.1
+scipy==1.18.1
 SQLAlchemy==2.0.41
 starlette==0.46.2
+threadpoolctl==3.8.0
 typing-inspection==0.4.5
 typing_extensions==4.16.0
 tzdata==2026.6

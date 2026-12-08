@@ -109,6 +109,9 @@ export function AlertsPage() {
                     </TableCell>
                     <TableCell className="max-w-md whitespace-normal">
                       {evidence(a)}
+                      {a.baseline.type === 'model' && a.baseline.reason && (
+                        <p className="text-muted-foreground text-xs">{a.baseline.reason}</p>
+                      )}
                       {a.baseline.type === 'fixed' && (
                         <span className="text-muted-foreground ml-1 text-xs">(기록 부족)</span>
                       )}

@@ -1,239 +1,248 @@
-"""이상탐지기 통합 테스트 (docs/ANOMALY_DETECTION.md 3–5절). 실제 PostgreSQL에서 돈다."""
-import statistics
-from datetime import timedelta
+"""이상탐지 주기 (docs/ANOMALY_DETECTION.md 3–5절). 실제 PostgreSQL에서 돈다."""
+from datetime import datetime, time, timedelta
 
 import pytest
 from sqlalchemy import func, select, text, update
 
-from app.db.models import AnomalyAlert, DetectorState
-from app.detector.baseline import compute_baseline
-from app.detector.runner import LOCK_KEY, run_cycle
-from tests.factory import CFG, TODAY, add_alert, add_logs, at, history
+from app.db.models import AnomalyAlert, WindowScore
+from app.detector.runner import LOCK_KEY, load_history, run_cycle
+from tests.factory import (CFG, KST, READ, TODAY, add_alert, add_logs, at, finished_window, sql,
+                           usual_history)
 
 pytestmark = pytest.mark.integration
 
 
-def cycle(conn):
-    return run_cycle(conn, CFG)
+@pytest.fixture
+def window(connection):
+    return finished_window(connection)
 
 
-def alerts(conn, **where):
-    query = select(AnomalyAlert).order_by(AnomalyAlert.window_start, AnomalyAlert.rule_id, AnomalyAlert.user_id)
-    for name, value in where.items():
-        query = query.where(getattr(AnomalyAlert, name) == value)
-    return conn.execute(query).all()
+def cycle(conn, cfg=CFG):
+    return run_cycle(conn, cfg)
 
 
-def baseline(conn, user='u1', agent='a1', day=TODAY):
-    return compute_baseline(conn, user, agent, day, CFG)
+def alerts(conn):
+    return conn.execute(select(AnomalyAlert).order_by(AnomalyAlert.window_start, AnomalyAlert.user_id)).all()
 
 
-# ── 기준선 (1–3) ─────────────────────────────────────────
-
-def test_baseline_values(connection):
-    calls, failures = [], []
-    for day in (1, 2, 3):
-        add_logs(connection, at(-day, 10, 0), 1)
-        add_logs(connection, at(-day, 10, 0, 30), 1, status='failure')
-        add_logs(connection, at(-day, 10, 10), 4)
-        add_logs(connection, at(-day, 10, 20), 6)
-        calls += [2, 4, 6]
-        failures += [1, 0, 0]
-    add_logs(connection, at(-2, 15, 5), 1)
-    calls.append(1)
-    failures.append(0)
-
-    base = baseline(connection)
-    assert (base.active_windows, base.active_days, base.sufficient) == (10, 3, True)
-    assert float(base.call_mean) == pytest.approx(statistics.fmean(calls))
-    assert float(base.call_std) == pytest.approx(statistics.pstdev(calls))
-    assert float(base.failure_mean) == pytest.approx(statistics.fmean(failures))
-    assert float(base.failure_std) == pytest.approx(statistics.pstdev(failures))
-    assert base.hour_days == {10: 3, 15: 1}
-    assert (base.period_start, base.period_end) == (TODAY - timedelta(days=14), TODAY - timedelta(days=1))
+def scores(conn):
+    return conn.execute(select(WindowScore).order_by(WindowScore.window_start, WindowScore.agent_id)).all()
 
 
-def test_baseline_period_and_scope(connection):
-    add_logs(connection, at(-14, 10), 1)             # 기준 기간 첫날: 들어감
-    add_logs(connection, at(-1, 23, 59, 59), 1)      # 기준 기간 마지막 순간: 들어감
-    add_logs(connection, at(-15, 23, 59, 59), 1)     # 15일 전: 빠짐
-    add_logs(connection, at(0, 0, 0), 1)             # 당일: 빠짐
-    add_logs(connection, at(-1, 12), 5, status='denied')  # 1계층 차단: 빠짐
-    add_logs(connection, at(-1, 13), 1, user='other')     # 다른 주체: 빠짐
-    base = baseline(connection)
-    assert (base.active_windows, base.active_days) == (2, 2)
-    assert base.hour_days == {10: 1, 23: 1}
+# ── 학습 모델 ───────────────────────────────────────────
 
+def test_first_delete_makes_alert_once(connection, window):
+    usual_history(connection, window, **READ)
+    times = add_logs(connection, window, 4, **READ)
+    times += add_logs(connection, window + timedelta(minutes=1), 1, **sql('delete', 80, ['orders'], changed=500))
 
-def test_baseline_follows_review(connection):
-    history(connection)
-    assert baseline(connection).active_windows == 6
-    alert_id = add_alert(connection, at(-1, 10))
-    add_alert(connection, at(-2, 10), user='other')  # 다른 주체의 알림은 영향 없음
-    assert baseline(connection).active_windows == 5  # open: 뺀다
-
-    def review(status):
-        connection.execute(update(AnomalyAlert).where(AnomalyAlert.alert_id == alert_id)
-                           .values(status=status, reviewed_at=None if status == 'open' else func.now()))
-        return baseline(connection).active_windows
-
-    assert review('normal') == 6       # 정상 판정: 평소 행동으로 넣는다
-    assert review('suspicious') == 5   # 이상 판정: 뺀다
-    assert review('open') == 5         # 판정 취소: 뺀다
-
-
-# ── 탐지 항목 (4–8) ──────────────────────────────────────
-
-def test_call_spike_against_baseline(connection):
-    history(connection, slots=((10, 0, 1), (10, 10, 3)))  # 평균 2, 표준편차 1 → 기준 max(5, 4) = 5
-    add_logs(connection, at(0, 10, 30), 4)
-    assert cycle(connection).created == 0
-    add_logs(connection, at(0, 10, 31), 1)
-    assert cycle(connection).created == 1
-    [alert] = alerts(connection)
-    assert (alert.rule_id, alert.event_count, alert.threshold) == ('CALL_SPIKE', 5, 5)
-    assert (alert.window_start, alert.window_end) == (at(0, 10, 30), at(0, 10, 40))
-    assert (alert.first_event_at, alert.last_event_at) == (at(0, 10, 30), at(0, 10, 31))
-    assert alert.baseline == {'type': 'subject', 'period_start': '2026-11-17', 'period_end': '2026-11-30',
-                              'active_windows': 6, 'active_days': 3, 'mean': 2.0, 'std': 1.0}
-    assert alert.status == 'open'
-
-
-def test_call_spike_floor(connection):
-    history(connection, slots=((10, 0, 1), (10, 10, 1)))  # 표준편차 0 → 최소값 4
-    add_logs(connection, at(0, 10, 30), 3)
-    cycle(connection)
-    assert alerts(connection) == []
-    add_logs(connection, at(0, 10, 35), 1)
-    cycle(connection)
-    assert [(a.rule_id, a.event_count, a.threshold) for a in alerts(connection)] == [('CALL_SPIKE', 4, 4)]
-
-
-def test_failure_spike(connection):
-    history(connection)  # 실패 0건 → 기준 최소값 2
-    first = add_logs(connection, at(0, 10, 30), 1, status='failure')[0]
-    add_logs(connection, at(0, 10, 31), 3, status='failure', error_code='MCP_RESPONSE_TIMEOUT')
-    add_logs(connection, at(0, 10, 33), 1, status='failure', error_code='MCP_SESSION_ENDED')
-    cycle(connection)
-    assert alerts(connection, rule_id='FAILURE_SPIKE') == []
-    last = add_logs(connection, at(0, 10, 35), 1, status='failure', error_code='MCP_TOOL_ERROR')[0]
-    cycle(connection)
-    [alert] = alerts(connection, rule_id='FAILURE_SPIKE')
-    assert (alert.event_count, alert.threshold, alert.first_event_at, alert.last_event_at) == (2, 2, first, last)
-
-
-def test_unusual_hour(connection):
-    history(connection)  # 평소 10시에만 쓴다
-    add_logs(connection, at(0, 3, 10), 2)   # 03시: 처음 쓰는 시간대 → 알림
-    add_logs(connection, at(0, 4, 0), 1)    # 04시: 최소 호출 수 미만
-    add_logs(connection, at(0, 10, 40), 2)  # 10시: 평소 시간대
-    cycle(connection)
-    [alert] = alerts(connection)
-    assert (alert.rule_id, alert.event_count, alert.threshold) == ('UNUSUAL_HOUR', 2, 2)
-    assert (alert.window_start, alert.window_end) == (at(0, 3), at(0, 4))
-    assert (alert.baseline['hour'], alert.baseline['hour_active_days']) == (3, 0)
-
-
-def test_without_baseline_uses_fixed(connection):
-    history(connection, days=(1,))  # 활동한 날 1일 < 2일 → 기준선 없음
-    add_logs(connection, at(0, 10, 30), 5)
-    add_logs(connection, at(0, 3, 0), 3)  # 기준선이 없으면 시간대는 검사하지 않는다
-    add_logs(connection, at(0, 11, 0), 2, status='failure')
-    cycle(connection)
-    assert alerts(connection) == []
-    add_logs(connection, at(0, 10, 39), 1)
-    add_logs(connection, at(0, 11, 5), 1, status='failure')
-    cycle(connection)
-    found = [(a.rule_id, a.event_count, a.threshold, a.baseline['type']) for a in alerts(connection)]
-    assert found == [('CALL_SPIKE', 6, 6, 'fixed'), ('FAILURE_SPIKE', 3, 3, 'fixed')]
-
-
-def test_layer1_denials_ignored(connection):
-    add_logs(connection, at(0, 10, 30), 30, status='denied')
-    add_logs(connection, at(0, 3, 0), 5, status='denied', error_code='POLICY_DENY')
     result = cycle(connection)
-    assert (result.logs, result.checked) == (0, 0)
+    assert (result.scored, result.created) == ({'anomalous': 1}, 1)
+    [alert] = alerts(connection)
+    assert alert.rule_id == 'BEHAVIOR_ANOMALY'
+    assert (alert.window_start, alert.window_end) == (window, window + timedelta(minutes=10))
+    assert (alert.event_count, alert.threshold, alert.status) == (5, 1, 'open')
+    assert (alert.first_event_at, alert.last_event_at) == (times[0], times[-1])
+    base = alert.baseline
+    assert (base['type'], base['model'], base['features']) == ('model', 'iforest-v1', 'sql')
+    assert (base['active_windows'], base['active_days']) == (6, 3)
+    assert base['score'] > base['threshold'] == 1.0
+    assert base['outside'] > base['outside_limit'] == 3.0 and 0 < base['isolation'] < 1
+    assert {'aspect': '삭제(DELETE)', 'usual': '0건', 'current': '1건'} in base['differences']
+    assert {d['aspect'] for d in base['differences']} >= {'바뀐 행(합계)', '바뀐 행(한 번 최대)'}
+    assert base['title'].endswith('평소와 다름') and '학습한 모델' in base['reason']
+    assert 'orders' not in str(base)  # 테이블 이름은 알림에 남기지 않는다
+
+    [score] = scores(connection)
+    assert (score.result, score.call_count, round(score.score, 2)) == ('anomalous', 5, base['score'])
+    assert cycle(connection).scored == {}  # 같은 구간은 다시 재지 않는다
+    assert len(alerts(connection)) == 1
+
+
+def test_usual_window_is_recorded_as_normal(connection, window):
+    usual_history(connection, window, **READ)
+    add_logs(connection, window, 5, **READ)
+    assert cycle(connection).scored == {'normal': 1}
+    [score] = scores(connection)
+    assert score.result == 'normal' and score.score <= score.threshold == 1.0
     assert alerts(connection) == []
 
 
-# ── 주체·처리 성질 (9–13) ─────────────────────────────────
-
-def test_subjects_are_separate(connection):
-    history(connection, agent='a2')  # a2만 기준선이 있다: 기준 4건
-    add_logs(connection, at(0, 10, 30), 4, agent='a1')  # a1은 기준선 없음: 고정 6건
-    add_logs(connection, at(0, 10, 31), 3, agent='a2')
-    cycle(connection)
-    assert alerts(connection) == []  # 합치면 7건이라 어느 기준이든 넘지만, 주체별로는 넘지 않는다
-    assert baseline(connection, agent='a1').active_windows == 0
-    assert baseline(connection, agent='a2').active_windows == 6
+def test_history_without_sql_detail_uses_basic_features(connection, window):
+    usual_history(connection, window)  # 예전 Gateway: SQL 분석 없음
+    add_logs(connection, window, 60, **READ)
+    assert cycle(connection).scored == {'anomalous': 1}
+    [alert] = alerts(connection)
+    assert alert.baseline['features'] == 'basic'
+    assert alert.baseline['differences'][0]['aspect'] == '호출 수'
 
 
-def test_idempotent(connection):
-    history(connection)
-    add_logs(connection, at(0, 3, 0), 2)
-    add_logs(connection, at(0, 10, 30), 9)
-    first = cycle(connection)
-    before = alerts(connection)
-    second = cycle(connection)
-    assert first.created == 2 and (second.created, second.updated) == (0, 0)
-    assert alerts(connection) == before
+def test_new_table_with_mass_read(connection, window):
+    usual_history(connection, window, **READ)
+    add_logs(connection, window, 4, **READ)
+    add_logs(connection, window + timedelta(minutes=2), 1, **sql('read', 60, ['payroll'], returned=50_000))
+    assert cycle(connection).scored == {'anomalous': 1}
+    [alert] = alerts(connection)
+    shown = {d['aspect'] for d in alert.baseline['differences']}
+    assert {'받은 행(한 번 최대)', '처음 쓴 테이블 수'} <= shown
 
 
-def test_late_arrival(connection):
-    add_logs(connection, at(0, 10, 30), 5)
-    cycle(connection)
+# ── 평소 기록이 모자랄 때: 고정 기준 ───────────────────────
+
+def test_without_history_uses_fixed_limits(connection, window):
+    """모델을 만들 수 없으면 호출 수·실패 수만 고정 기준(CFG: 6건, 3건)과 비교한다."""
+    add_logs(connection, window, 5, **sql('delete', 80, ['orders'], changed=500))
+    add_logs(connection, window, 2, agent='a2', status='failure')
+    add_logs(connection, window, 2, agent='a2', status='failure', error_code='MCP_RESPONSE_TIMEOUT')
+    assert cycle(connection).scored == {'no_model': 2}  # a1: 5건 < 6, a2: 4건, 실패 2건 < 3 (타임아웃은 세지 않음)
+    assert [(s.result, s.score, s.threshold) for s in scores(connection)] == [('no_model', None, None)] * 2
     assert alerts(connection) == []
-    add_logs(connection, at(0, 10, 39, 59), 1)  # 같은 구간의 로그가 늦게 저장됨
-    cycle(connection)
-    [alert] = alerts(connection)
-    assert (alert.event_count, alert.last_event_at) == (6, at(0, 10, 39, 59))
+
+    add_logs(connection, window + timedelta(minutes=5), 7)                      # a1: 12건
+    add_logs(connection, window + timedelta(minutes=5), 1, agent='a2', status='failure')  # a2: 실패 3건
+    result = cycle(connection)
+    assert (result.scored, result.created) == ({'no_model': 2}, 2)
+    found = {a.agent_id: a.baseline for a in alerts(connection)}
+    assert found['a1']['type'] == 'fixed' and found['a1']['title'] == '호출 수가 고정 기준 이상'
+    assert found['a1']['differences'] == [{'aspect': '호출 수', 'usual': '기준 6건', 'current': '12건'}]
+    assert (found['a1']['severity'], found['a1']['active_windows'], found['a1']['active_days']) == ('high', 0, 0)
+    assert '평소 기록이 모자라' in found['a1']['reason']
+    assert found['a2']['differences'] == [{'aspect': '실패 수', 'usual': '기준 3건', 'current': '3건'}]
+    assert found['a2']['severity'] == 'low'
 
 
-def test_update_keeps_review(connection):
-    add_logs(connection, at(0, 10, 30), 6)
-    cycle(connection)
+def test_fixed_limits_only_until_history_is_enough(connection, window):
+    """평소 기록이 충분하면 고정 기준을 넘어도 모델로 본다. 평소 10분에 8건 쓰는 주체의 8건은 정상이다."""
+    usual_history(connection, window, **READ)
+    for back in (3, 4, 5):  # 평소 구간을 8건으로
+        add_logs(connection, window - timedelta(days=back) + timedelta(minutes=1), 3, **READ)
+    add_logs(connection, window, 8, **READ)
+    assert cycle(connection).scored == {'normal': 1}
+    assert alerts(connection) == []
+
+
+# ── 학습 데이터 ─────────────────────────────────────────
+
+def test_history_period_and_scope(connection):
+    """TODAY를 잴 때 학습에 쓰는 구간: 직전 14일, 허용된 호출, 같은 주체만."""
+    add_logs(connection, at(-14, 10), 1)              # 기준 기간 첫날: 들어감
+    add_logs(connection, at(-1, 23, 59, 59), 1)       # 기준 기간 마지막 순간: 들어감
+    add_logs(connection, at(-15, 23, 59, 59), 1)      # 15일 전: 빠짐
+    add_logs(connection, at(0, 0, 0), 1)              # 당일: 빠짐
+    add_logs(connection, at(-1, 12), 5, status='denied')   # 1계층 차단: 빠짐
+    add_logs(connection, at(-1, 13), 1, user='other')      # 다른 주체: 빠짐
+    history = load_history(connection, 'u1', 'a1', TODAY, CFG)
+    assert [(day, w.values['calls'], w.values['hour']) for day, w in history.windows] == [
+        (TODAY - timedelta(days=14), 1, 10.0), (TODAY - timedelta(days=1), 1, 23 + 50 / 60)]
+
+
+def test_open_alert_windows_are_not_learned(connection, window):
+    """열려 있거나 의심으로 판정된 구간은 평소 행동으로 배우지 않는다. 정상으로 판정된 구간은 배운다."""
+    usual_history(connection, window, **READ)
+    add_alert(connection, window - timedelta(days=3), status='open', minutes=20)
+    add_alert(connection, window - timedelta(days=4), status='suspicious', minutes=20)
+    add_alert(connection, window - timedelta(days=4), user='other', minutes=20)  # 다른 주체의 알림은 영향 없음
+    add_logs(connection, window, 5, **READ)
+    assert cycle(connection).scored == {'no_model': 1}  # 남은 평소 구간 2개(1일) < 3개·2일
+
+    connection.execute(update(AnomalyAlert).values(status='normal', reviewed_at=func.now()))
+    add_logs(connection, window + timedelta(minutes=1), 1, **READ)
+    assert cycle(connection).scored == {'normal': 1}
+
+
+def test_new_tables_are_counted_in_time_order(connection, window):
+    """첫날 쓴 테이블은 아는 것으로 두고, 그 뒤 처음 나온 테이블만 센다."""
+    day = window.date() - timedelta(days=5)
+
+    def on(days: int, minute: int = 0):
+        return datetime.combine(day + timedelta(days=days), time(10, minute), tzinfo=KST)
+
+    add_logs(connection, on(0), 1, **sql('read', 100, ['orders'], returned=1))
+    add_logs(connection, on(0, 10), 1, **sql('read', 100, ['items'], returned=1))
+    add_logs(connection, on(1), 1, **sql('read', 100, ['payroll', 'other'], returned=1))
+    add_logs(connection, on(2), 1, **sql('read', 100, ['payroll'], returned=1))
+    history = load_history(connection, 'u1', 'a1', window.date(), CFG)
+    assert [(d, w.values['new_tables']) for d, w in history.windows] == [
+        (day, 0), (day, 0), (day + timedelta(days=1), 1), (day + timedelta(days=2), 0)]
+    assert history.known == {'orders', 'items', 'payroll', 'other'}
+
+
+# ── 처리 성질 ───────────────────────────────────────────
+
+def test_late_logs_are_scored_again_and_review_is_kept(connection, window):
+    usual_history(connection, window, **READ)
+    add_logs(connection, window, 5, **READ)
+    assert cycle(connection).scored == {'normal': 1}
+
+    add_logs(connection, window + timedelta(minutes=5), 1, **sql('delete', 80, ['orders'], changed=500))
+    result = cycle(connection)
+    assert (result.scored, result.created) == ({'anomalous': 1}, 1)
+    [score] = scores(connection)
+    assert (score.result, score.call_count) == ('anomalous', 6)
     [alert] = alerts(connection)
-    connection.execute(update(AnomalyAlert).where(AnomalyAlert.alert_id == alert.alert_id)
-                       .values(status='normal', reviewed_at=func.now()))
-    add_logs(connection, at(0, 10, 38), 2)
-    assert cycle(connection).updated == 1
+    connection.execute(update(AnomalyAlert).values(status='normal', reviewed_at=func.now()))
+
+    last = add_logs(connection, window + timedelta(minutes=6), 2, **READ)[-1]
+    result = cycle(connection)
+    assert (result.created, result.updated) == (0, 1)  # 알림은 그대로 두고 건수만 고친다
     [after] = alerts(connection)
-    assert (after.alert_id, after.event_count, after.status) == (alert.alert_id, 8, 'normal')
-    assert (after.threshold, after.baseline, after.first_event_at) == (alert.threshold, alert.baseline,
-                                                                         alert.first_event_at)
-    assert after.last_event_at == at(0, 10, 38, 5)
+    assert (after.alert_id, after.event_count, after.last_event_at) == (alert.alert_id, 8, last)
+    assert (after.status, after.baseline, after.first_event_at) == ('normal', alert.baseline, alert.first_event_at)
 
 
-def test_checkpoint_resume(connection):
-    now = connection.scalar(select(func.now()))
-    checkpoint = now - timedelta(minutes=10)
-    connection.execute(DetectorState.__table__.insert().values(name='default', last_received_at=checkpoint))
-    # 체크포인트보다 2분 전에 저장된 로그는 이미 처리된 것으로 본다
-    add_logs(connection, at(0, 10, 30), 6, user='old', received_at=checkpoint - timedelta(minutes=2))
-    # 체크포인트 30초 전: 겹침(60초) 안이라 다시 본다. 탐지기가 멈춘 동안 저장된 로그도 같다
-    add_logs(connection, at(0, 10, 30), 6, user='late', received_at=checkpoint - timedelta(seconds=30))
-    add_logs(connection, at(0, 10, 30), 6, user='new')
+def test_unfinished_and_old_windows_are_not_scored(connection, window):
+    now = connection.scalar(select(func.now())).astimezone(KST)
+    add_logs(connection, now - timedelta(seconds=30), 1, **READ)          # 아직 끝나지 않은 구간
+    add_logs(connection, window - timedelta(hours=49), 5, **READ)        # 48시간보다 오래된 구간
+    assert cycle(connection).scored == {}
+    # 쌓아 둔 로그를 다시 잴 때는 DETECT_LOOKBACK_HOURS를 늘린다
+    assert cycle(connection, CFG.model_copy(update={'detect_lookback_hours': 72})).scored == {'no_model': 1}
+
+
+def test_layer1_denials_ignored(connection, window):
+    add_logs(connection, window, 30, status='denied')
+    add_logs(connection, window, 5, status='denied', error_code='POLICY_DENY', user='u2')
+    assert cycle(connection).scored == {}
+    assert alerts(connection) == []
+
+
+def test_subjects_are_scored_separately(connection, window):
+    usual_history(connection, window, **READ)
+    add_logs(connection, window, 5, **READ)
+    add_logs(connection, window, 5, agent='a2', **READ)  # a2는 평소 기록이 없고 5건 < 고정 기준 6건
+    assert cycle(connection).scored == {'normal': 1, 'no_model': 1}
+    assert alerts(connection) == []  # 합치면 10건이지만 주체마다 따로 본다
+
+
+def test_backlog_alerts_are_left_out_of_later_days(connection, window):
+    """밀린 구간을 한 주기에 재도, 앞 날짜에 만든 알림 구간은 뒤 날짜의 학습에서 빠진다."""
+    usual_history(connection, window, **READ)
+    yesterday = window - timedelta(days=1)
+    add_logs(connection, yesterday, 4, **READ)
+    add_logs(connection, yesterday + timedelta(minutes=1), 1, **sql('delete', 80, ['orders'], changed=500))
+    add_logs(connection, window, 4, **READ)
+    add_logs(connection, window + timedelta(minutes=1), 1, **sql('delete', 80, ['orders'], changed=500))
     result = cycle(connection)
-    assert result.logs == 12
-    assert [a.user_id for a in alerts(connection)] == ['late', 'new']
-    assert connection.scalar(select(DetectorState.last_received_at)) == now
-
-
-def test_first_run_processes_in_date_order(connection):
-    """처음 켜서 쌓인 로그를 한 번에 처리해도, 앞 날짜의 알림 구간이 뒤 날짜 기준선에서 빠진다."""
-    history(connection, days=(2, 3, 4))
-    add_logs(connection, at(-1, 10, 0), 2)
-    add_logs(connection, at(-1, 10, 20), 9)  # 어제의 급증
-    add_logs(connection, at(0, 10, 30), 4)
-    cycle(connection)
-    found = [(a.window_start, a.rule_id) for a in alerts(connection)]
-    # 어제 급증이 기준선에 들어갔다면 오늘 기준은 10건이 되어 4건으로는 알림이 나지 않는다
-    assert found == [(at(-1, 10, 20), 'CALL_SPIKE'), (at(0, 10, 30), 'CALL_SPIKE')]
-    assert baseline(connection).active_windows == 7
+    # 어제의 DELETE가 평소로 학습됐다면 오늘의 DELETE는 처음이 아니다
+    assert (result.scored, result.created) == ({'anomalous': 2}, 2)
+    assert [a.window_start for a in alerts(connection)] == [yesterday, window]
 
 
 def test_concurrent_detector_skips(connection, postgres_engine):
-    with postgres_engine.connect() as other, other.begin():
+    with postgres_engine.connect() as other:
         other.execute(text('SELECT pg_advisory_xact_lock(:key)'), {'key': LOCK_KEY})
         assert cycle(connection).skipped
-    assert connection.scalar(select(func.count()).select_from(DetectorState)) == 0
+        other.rollback()
+
+
+def test_alert_api_shows_model_evidence(postgres_client):
+    client, session = postgres_client
+    conn = session.connection()
+    start = finished_window(conn)
+    usual_history(conn, start, **READ)
+    add_logs(conn, start, 5, **sql('delete', 80, ['orders'], changed=500))
+    run_cycle(conn, CFG)
+    [alert] = client.get('/api/v1/alerts?rule_id=BEHAVIOR_ANOMALY').json()['data']
+    detail = client.get('/api/v1/alerts/' + alert['alert_id']).json()['data']
+    assert detail['baseline']['type'] == 'model' and len(detail['events']) == 5
+    assert client.patch('/api/v1/alerts/' + alert['alert_id'], json={'status': 'normal'}).status_code == 200
