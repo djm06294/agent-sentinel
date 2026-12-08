@@ -14,6 +14,7 @@ import { RawLogger, type Direction, type EndReason } from './raw-logger.js';
 import { AgentIdentity } from './agent-kind.js';
 import { BehaviorLogger, EventOutbox } from './behavior-logger.js';
 import { databaseFromDbhubArgs, deniedResponse, PolicyClient, PolicyGate } from './policy-gate.js';
+import { loadSqlParser } from './sql-summary.js';
 
 const require = createRequire(import.meta.url);
 
@@ -39,6 +40,12 @@ if (process.env.GATEWAY_PG_CONTAINER) {
   rawLogger.followPostgres(process.env.GATEWAY_PG_CONTAINER);
 }
 logInfo(`session_id=${rawLogger.sessionId}, 로그 저장 위치: ${rawLogger.dir}`);
+
+// SQL 분석기(행동 로그의 SQL 종류·테이블)는 중계를 기다리게 하지 않도록 백그라운드로 불러온다.
+// 불러오기 전이나 실패하면 SQL 종류가 unknown으로 기록될 뿐 중계는 그대로다.
+void loadSqlParser().then((ok) => {
+  if (!ok) logInfo('SQL 분석기를 불러오지 못함: SQL 종류는 unknown으로 기록');
+});
 
 // Default identity is a local label, not an authenticated user identity.
 const userId = process.env.GATEWAY_USER_ID ?? 'local-user';

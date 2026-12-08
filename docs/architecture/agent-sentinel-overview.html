@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Agent Sentinel 한 장 구성도</title>
+<style>
+  :root {
+    --bg: #f7f6f2; --card: #ffffff; --text: #24231f; --muted: #6b6a64; --line: #d6d4cb;
+    --main: #0f6e56; --main-bg: #e1f5ee; --main-line: #5dcaa5;
+    --wip: #854f0b; --wip-bg: #faeeda; --wip-line: #ef9f27;
+    --ext: #5f5e5a; --ext-bg: #f1efe8; --ext-line: #b4b2a9;
+    --model: #3c3489; --model-bg: #eeedfe; --model-line: #afa9ec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1a; --card: #262624; --text: #ecebe6; --muted: #a3a29b; --line: #44443f;
+      --main: #9fe1cb; --main-bg: #0f2e26; --main-line: #1d9e75;
+      --wip: #fac775; --wip-bg: #3a2a10; --wip-line: #ba7517;
+      --ext: #d3d1c7; --ext-bg: #2c2c2a; --ext-line: #5f5e5a;
+      --model: #cecbf6; --model-bg: #26215c; --model-line: #7f77dd;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 12.5px/1.4 "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; }
+  .page { max-width: 1480px; min-width: 1280px; margin: 0 auto; padding: 16px 24px 20px; }
+  header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0; }
+  .date { color: var(--muted); }
+  .legend { margin-left: auto; display: flex; gap: 10px; flex-wrap: wrap; }
+  .badge { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; border: 1px solid; }
+  .b-main { color: var(--main); background: var(--main-bg); border-color: var(--main-line); }
+  .b-wip { color: var(--wip); background: var(--wip-bg); border-color: var(--wip-line); border-style: dashed; }
+  .b-ext { color: var(--ext); background: var(--ext-bg); border-color: var(--ext-line); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 11px; }
+  .card.main { border-color: var(--main-line); border-top: 4px solid var(--main-line); }
+  .card.wip { border: 1.5px dashed var(--wip-line); }
+  .card.ext { background: var(--ext-bg); border-color: var(--ext-line); }
+  .card h3 { margin: 0 0 2px; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .stack { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+  ul { margin: 0; padding-left: 16px; }
+  li { margin: 1px 0; }
+  li.wip { color: var(--wip); }
+  b { font-weight: 600; }
+  code { font: 12px/1.4 Consolas, "D2Coding", monospace; background: var(--ext-bg); padding: 0 4px; border-radius: 4px; }
+  .arrow { color: var(--muted); font-size: 18px; display: flex; align-items: center; justify-content: center; }
+  .down { color: var(--muted); font-size: 12px; text-align: center; padding: 4px 0; }
+  .down::before { content: "↓ "; font-size: 15px; }
+  .updown::before { content: "↕ "; }
+  .band { display: grid; grid-template-columns: 170px 28px 1fr 28px 210px 28px 150px; align-items: stretch; }
+  .gw-flow { display: grid; grid-template-columns: 1fr 18px 1fr 18px 1fr 18px 1fr; gap: 0; margin: 4px 0 8px; }
+  .mod { border: 1px solid var(--main-line); background: var(--main-bg); color: var(--main); border-radius: 8px; padding: 6px 8px; }
+  .mod.wip { border: 1.5px dashed var(--wip-line); background: var(--wip-bg); color: var(--wip); }
+  .mod b { display: block; }
+  .mod span { font-size: 12px; }
+  .gw-logs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .links { display: grid; grid-template-columns: 1fr 0.9fr 1.1fr 1.1fr; gap: 12px; margin: 4px 0; }
+  .server { border: 1.5px dashed var(--line); border-radius: 14px; padding: 12px; }
+  .server-title { font-weight: 600; margin-bottom: 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .server-title .stack { margin: 0; }
+  .caddy { margin-bottom: 4px; }
+  .caddy ul { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0; list-style: none; }
+  .cols { display: grid; grid-template-columns: 1fr 0.9fr 1.1fr 1.1fr; gap: 12px; align-items: start; }
+  .col-title { font-size: 12px; font-weight: 600; color: var(--muted); margin: 4px 0 4px; }
+  .model { background: var(--model-bg); border: 1px solid var(--model-line); color: var(--model); border-radius: 8px; padding: 6px 9px; margin: 6px 0; }
+  .model b { display: block; }
+  .sub { margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .deploy { margin-top: 8px; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="page">
+
+<header>
+  <h1>AI Agent Sentinel 구성도</h1>
+  <span class="date">2026-12-08 기준 · Gateway는 각자 PC에서 실행 · 노란 점선은 아직 main에 없는 부분</span>
+  <div class="legend">
+    <span class="badge b-main">main 반영</span>
+    <span class="badge b-wip">main 반영 전</span>
+    <span class="badge b-ext">외부 · 준비 중</span>
+  </div>
+</header>
+
+<!-- 1. 각자 PC: 에이전트 → Gateway → DBHub → 대상 DB -->
+<div class="band">
+  <div class="card ext">
+    <h3>AI 에이전트 <span class="badge b-ext">외부</span></h3>
+    <ul>
+      <li>Claude Code · Cursor · Codex</li>
+      <li>Gateway를 MCP 서버로 등록해 실행 (stdio)</li>
+    </ul>
+  </div>
+  <div class="arrow">→</div>
+
+  <div class="card main">
+    <h3>MCP Gateway <span class="badge b-main">main</span></h3>
+    <div class="stack">Node.js 22 · TypeScript · 각자 PC에서 실행 · 1계층 정책을 지키는 관문</div>
+    <div class="gw-flow">
+      <div class="mod"><b>① 에이전트 인식</b><span>연결 정보로 종류 자동 판별</span></div>
+      <div class="arrow">→</div>
+      <div class="mod"><b>② 정책 확인</b><span>SQL 실행 전 관리자 백엔드에 질의, 장애 시 차단</span></div>
+      <div class="arrow">→</div>
+      <div class="mod wip"><b>③ SQL 분석 <span class="badge b-wip">커밋 전</span></b><span>libpg-query로 SQL 종류·테이블·행 수 추출, 원문·값은 저장 안 함</span></div>
+      <div class="arrow">→</div>
+      <div class="mod"><b>④ DBHub로 전달</b><span>허용이면 실행, 차단이면 차단 응답</span></div>
+    </div>
+    <div class="gw-logs">
+      <div class="mod"><b>원본 로그</b><span><code>logs/</code> 실행마다 폴더: 요청 · 응답 · DBHub 출력 · DB 로그 · 정책 결과</span></div>
+      <div class="mod"><b>행동 로그 전송</b><span>호출마다 로그 API로 전송, 실패하면 대기열(<code>behavior-outbox</code>)에 쌓아 재전송</span></div>
+    </div>
+  </div>
+  <div class="arrow">→</div>
+
+  <div class="card ext">
+    <h3>DBHub 1.5.0 <span class="badge b-ext">외부</span></h3>
+    <ul>
+      <li>수정 없이 버전 고정</li>
+      <li>Gateway가 자식 프로세스로 실행</li>
+      <li>도구: <code>execute_sql</code>, <code>search_objects</code></li>
+    </ul>
+  </div>
+  <div class="arrow">→</div>
+
+  <div class="card ext">
+    <h3>대상 DB <span class="badge b-ext">외부</span></h3>
+    <ul>
+      <li>에이전트가 쓰는 업무 DB</li>
+      <li>허용된 SQL만 도착</li>
+    </ul>
+  </div>
+</div>
+
+<!-- 2. PC → 데모 서버 연결 -->
+<div class="links">
+  <div class="down">Gateway 정책 확인 · <code>POST /api/policy/check</code></div>
+  <div class="down">Gateway 행동 로그 · <code>POST /api/v1/logs</code></div>
+  <div></div>
+  <div class="down">관리자 브라우저 · HTTPS</div>
+</div>
+
+<!-- 3. 데모 서버 -->
+<div class="server">
+  <div class="server-title">데모 서버 <span class="stack">AWS Lightsail 한 대 · Docker Compose (웹 서버, API 2개, 탐지기, DB 2개)</span></div>
+
+  <div class="card main caddy">
+    <h3>웹 서버 (Caddy) <span class="badge b-main">main</span> <span class="stack" style="margin:0;font-weight:400">밖으로 열린 유일한 입구</span></h3>
+    <ul>
+      <li>HTTPS 자동 인증서</li>
+      <li>아이디·비밀번호 로그인</li>
+      <li>보안 헤더</li>
+      <li><code>/</code> → 콘솔 화면</li>
+      <li><code>/api/*</code> → 관리자 백엔드</li>
+      <li><code>/api/v1/*</code> → 로그 API</li>
+    </ul>
+  </div>
+
+  <div class="cols">
+    <!-- 1계층 -->
+    <div>
+      <div class="col-title">1계층 · 접근 통제</div>
+      <div class="card main">
+        <h3>관리자 백엔드 <span class="badge b-main">main</span></h3>
+        <div class="stack">FastAPI · SQLAlchemy · Alembic</div>
+        <ul>
+          <li><b>관리 API</b>: 사용자 · 부서 · 에이전트 · 대상 서버 · 접근 정책 조회·등록·수정 (정책은 삭제도)</li>
+          <li><b>정책 확인 API</b>: Gateway가 SQL 실행 전에 호출</li>
+        </ul>
+        <div class="sub">정책 판단 규칙</div>
+        <ul>
+          <li>미등록·비활성 사용자/에이전트/서버, 배정 안 된 에이전트 → 차단</li>
+          <li>사용자(부서)·에이전트·서버가 모두 맞는 정책만 봄</li>
+          <li>우선순위 숫자가 가장 작은 정책이 결정, 같은 순위에 허용·차단이 섞이면 차단</li>
+          <li>맞는 정책이 없으면 차단 (허용 목록 방식)</li>
+          <li>한계: 서버 단위 전체 허용/차단만</li>
+        </ul>
+      </div>
+      <div class="down">읽기·쓰기</div>
+      <div class="card main">
+        <h3>control_db <span class="badge b-main">main</span></h3>
+        <div class="stack">PostgreSQL 17</div>
+        <ul>
+          <li><code>agent_user</code> 사용자 · 부서 · 사용 가능한 에이전트</li>
+          <li><code>agent</code> 에이전트 종류</li>
+          <li><code>target_server</code> 대상 서버</li>
+          <li><code>access_policy</code> 접근 정책</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- 2계층 -->
+    <div>
+      <div class="col-title">2계층 · 로그 수집</div>
+      <div class="card main">
+        <h3>로그 API <span class="badge b-main">main</span></h3>
+        <div class="stack">FastAPI · SQLAlchemy · Alembic</div>
+        <ul>
+          <li><code>POST /api/v1/logs</code> 행동 로그 받기</li>
+          <li class="wip">SQL 종류 · 테이블 · 행 수 · 요청 크기 받기 (작업 브랜치)</li>
+          <li><code>GET /api/v1/alerts</code> 알림 목록</li>
+          <li><code>GET /api/v1/alerts/{id}</code> 상세 · 근거 로그 최대 100건</li>
+          <li><code>PATCH /api/v1/alerts/{id}</code> 정상·이상 판정</li>
+        </ul>
+      </div>
+      <div class="down">저장</div>
+      <div class="card main">
+        <h3>sentinel_logs <span class="badge b-main">main</span></h3>
+        <div class="stack">PostgreSQL 17</div>
+        <ul>
+          <li><code>behavior_logs</code> 행동 로그</li>
+          <li><code>anomaly_alerts</code> 알림 · 판정</li>
+          <li class="wip"><code>window_scores</code> 10분 구간별 판단 결과 (작업 브랜치)</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- 탐지기 -->
+    <div>
+      <div class="col-title">2계층 · 탐지기 <span style="font-weight:400">(← sentinel_logs에서 로그 읽기 · 알림 쓰기)</span></div>
+      <div class="card wip">
+        <h3>탐지기 <span class="badge b-wip">학습 모델은 작업 브랜치</span></h3>
+        <div class="stack">Python · scikit-learn · numpy · 30초마다 · main에는 규칙 방식(호출 급증·실패 급증·평소와 다른 시간대)</div>
+        <div class="model">
+          <b>들어간 모델: Isolation Forest + 범위 밖 점수</b>
+          비지도(정상 기록만으로 학습, 정답 표시 없음) · scikit-learn · 외부 학습 모델·LLM 없음
+        </div>
+        <ul>
+          <li><b>학습</b>: 사용자·에이전트마다 직전 14일의 10분 구간 (차단 호출, 미판정·이상 판정 구간 제외)</li>
+          <li><b>고립 점수</b>: Isolation Forest (트리 200개·트리당 256구간), 드문 조합일수록 높음 · 기준: 평소의 99% 분위수 (최소 0.5)</li>
+          <li><b>범위 밖 점수</b>: 평소 최솟값~최댓값을 벗어난 정도 (첫 DELETE · 대량 조회 · 호출 폭주) · 기준 3</li>
+          <li><b>벗어남 점수</b>: 두 점수를 각 기준으로 나눈 값 중 큰 것 → 1을 넘으면 알림</li>
+          <li><b>기록 부족</b> (10분 구간 30개·3일 미만): 고정 기준 10분 호출 60건 · 실패 10건</li>
+          <li><b>기본 특징</b>: 호출 수 · 실패 수 · 구조 검색 수 · 응답 시간 · 시간대</li>
+          <li><b>SQL 특징</b> (Gateway 분석 있을 때): SQL 종류별 횟수 · 받은·바뀐 행 · 쓴·처음 쓴 테이블 수 · 요청 크기</li>
+          <li><b>알림 내용</b>: 평소 → 이번 차이, 우선순위 (기준의 2배 높음 · 1.5배 보통 · 그 아래 낮음)</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- 콘솔 -->
+    <div>
+      <div class="col-title">관리자 콘솔</div>
+      <div class="card main">
+        <h3>관리자 콘솔 <span class="badge b-main">main</span></h3>
+        <div class="stack">React 19 · Vite · TypeScript · Tailwind · TanStack Query</div>
+        <div class="sub">모니터링</div>
+        <ul>
+          <li><b>이상 알림</b>
+            <ul>
+              <li>목록: 탐지 구간 · 항목 · 사용자·에이전트 · 판단 근거 · 상태</li>
+              <li>상태 필터: 미판정 · 이상 · 정상 · 전체</li>
+              <li>상세: 평소 → 이번 차이, 근거 로그 (시각 · 도구 · 결과 · 오류 코드 · 소요 시간 · 세션)</li>
+              <li>판정: 정상 · 이상 버튼, 판정 취소</li>
+            </ul>
+          </li>
+          <li>대시보드 <span class="badge b-ext">준비 중</span></li>
+          <li>행동 로그 <span class="badge b-ext">준비 중</span></li>
+        </ul>
+        <div class="sub">접근 통제</div>
+        <ul>
+          <li><b>접근 정책</b>: 이름 · 결과(허용·차단) · 우선순위 · 사용 켜기/끄기, 사용자·부서 · 에이전트 · 대상 서버 다중 선택</li>
+          <li><b>사용자</b>: ID · 이름 · 이메일 · 부서 · 사용 가능한 에이전트</li>
+          <li><b>에이전트</b>: 종류(Claude Code · Cursor · Codex) · 표시 이름</li>
+          <li><b>대상 서버</b>: ID · 이름 · DB 종류 · 연결 MCP · 데이터베이스 이름</li>
+        </ul>
+        <div class="sub">데이터 출처</div>
+        <ul>
+          <li>이상 알림 → 로그 API</li>
+          <li>나머지 화면 → 관리자 백엔드</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="card ext deploy">
+    <h3>자동 배포 <span class="badge b-main">main</span> <span class="stack" style="margin:0;font-weight:400">GitHub Actions: main 병합 시 (문서만 바뀌면 제외) SSH로 접속해 <code>deploy/update.sh</code> 실행 → 데모 서버 갱신</span></h3>
+  </div>
+</div>
+
+
+</div>
+</body>
+</html>
