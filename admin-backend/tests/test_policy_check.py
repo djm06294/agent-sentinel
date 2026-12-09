@@ -47,23 +47,23 @@ def test_same_priority_deny_wins(seeded):
     {'all_users': True, 'user_ids': []},
     {'all_agents': True, 'agent_ids': []},
     {'all_servers': True, 'server_ids': []},
-    {'user_ids': [], 'departments': ['보안팀']},
+    {'user_ids': [], 'departments': ['연구개발팀']},
 ])
 def test_all_and_department_targets_match(seeded, kw):
-    seeded.patch('/api/agent-users/user-a', json={'department': '보안팀'})
+    seeded.patch('/api/agent-users/user-a', json={'department': '연구개발팀'})
     pid = policy(seeded, **kw)
     assert check(seeded)['policy_id'] == pid
 
 
 @pytest.mark.parametrize('kw', [
     {'user_ids': ['user-b']},
-    {'user_ids': [], 'departments': ['개발팀']},
+    {'user_ids': [], 'departments': ['구매팀']},
     {'agent_ids': ['cursor']},
     {'server_ids': ['other-pg']},
 ])
 def test_policy_for_other_targets_is_ignored(seeded, kw):
     seeded.post('/api/agents', json={'id': 'cursor', 'name': 'Cursor'})
-    seeded.post('/api/agent-users', json={'id': 'user-b', 'name': 'b', 'department': '개발팀'})
+    seeded.post('/api/agent-users', json={'id': 'user-b', 'name': 'b', 'department': '구매팀'})
     seeded.post('/api/servers', json={'id': 'other-pg', 'name': 'o', 'database': 'otherdb'})
     policy(seeded, **kw)
     assert check(seeded)['reason'] == 'NO_MATCHING_POLICY'

@@ -17,7 +17,7 @@ Swagger: http://localhost:8001/docs
 
 | ID | Method · Path | 용도 |
 |---|---|---|
-| B-02 | `GET/POST /api/agent-users`, `GET/PATCH /api/agent-users/{id}`, `GET /api/departments` | 사용자 관리, 부서 목록 |
+| B-02 | `GET/POST /api/agent-users`, `GET/PATCH/DELETE /api/agent-users/{id}`, `GET /api/departments` | 사용자 등록(콘솔 `/register` 자가 등록)·관리·삭제, 부서 목록 |
 | B-03 | `GET/POST /api/agents`, `GET/PATCH /api/agents/{id}` | 에이전트 종류 관리 |
 | B-04 | `GET/POST /api/servers`, `GET/PATCH /api/servers/{id}` | 대상 서버 관리 |
 | B-05 | `GET/POST /api/policies`, `GET/PATCH/DELETE /api/policies/{id}` | 접근 정책 관리 |
@@ -32,7 +32,7 @@ Swagger: http://localhost:8001/docs
 
 | 항목 | 필드 | 설명 |
 |---|---|---|
-| 사용자 | `id`, `name`, `email`, `department`, `agent_ids`, `is_active`, `has_token` | `id`는 행동 로그의 `user_id`(Gateway `GATEWAY_USER_ID`). `agent_ids`는 이 사용자가 쓸 수 있는 에이전트 종류. 토큰 발급·폐기는 T-03 |
+| 사용자 | `id`, `name`, `department`, `agent_ids`, `is_active`, `has_token` | `id`는 행동 로그의 `user_id`(Gateway `GATEWAY_USER_ID`). `department`는 정해진 목록(연구개발팀·생산관리팀·품질관리팀·구매팀·경영지원팀)에서 고른다. 삭제하면 정책의 `user_ids`에서도 빠진다. `agent_ids`는 이 사용자가 쓸 수 있는 에이전트 종류. 토큰 발급·폐기는 T-03 |
 | 에이전트 | `id`(`claude_code`·`cursor`·`codex` 중 하나), `name`, `is_active` | 사람별이 아닌 **종류** 단위. `id`는 행동 로그의 `agent_id`이며 Gateway가 MCP `clientInfo`로 알아냄 |
 | 대상 서버 | `id`, `name`, `db_type`(`POSTGRESQL` 등), `mcp_type`(`DBHUB`), `database` | 접속 주소·비밀번호는 Gateway 설정에 두고 여기서는 보관하지 않음. `database`로 Gateway 요청과 서버를 맞춤 |
 | 접근 정책 | `name`, `effect`, `priority`, `all_users`·`user_ids`·`departments`, `all_agents`·`agent_ids`, `all_servers`·`server_ids`, `is_active`, `description` | (사용자·부서) × 에이전트 × 대상 서버 → 허용/차단. `all_*`가 참이면 "전체"이고 목록은 비움. 전체가 아니면 하나 이상 골라야 함 |

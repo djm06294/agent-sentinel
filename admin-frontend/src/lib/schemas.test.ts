@@ -50,7 +50,7 @@ describe('정책 폼', () => {
 })
 
 describe('관리 폼', () => {
-  const user = { id: 'local-user', name: '김주영', email: '', department: '', agent_ids: [] }
+  const user = { id: 'local-user', name: '김주영', department: '연구개발팀', agent_ids: ['claude_code'] }
 
   it('사용자 ID는 백엔드와 같은 식별자 규칙을 쓴다', () => {
     expect(userSchema.safeParse(user).success).toBe(true)
@@ -58,12 +58,12 @@ describe('관리 폼', () => {
     expect(userSchema.safeParse({ ...user, id: 'has space' }).success).toBe(false)
   })
 
-  it('빈 부서·이메일은 null로 바꾸고, 이메일 형식을 검사한다', () => {
-    const parsed = userSchema.parse({ ...user, department: ' ', email: ' ' })
-    expect(parsed.department).toBeNull()
-    expect(parsed.email).toBeNull()
-    expect(userSchema.parse({ ...user, email: ' a@example.com ' }).email).toBe('a@example.com')
-    expect(userSchema.safeParse({ ...user, email: 'not-an-email' }).success).toBe(false)
+  it('부서는 정해진 목록에서, 에이전트는 하나 이상 골라야 한다', () => {
+    expect(userSchema.safeParse({ ...user, department: '' }).success).toBe(false)
+    expect(userSchema.safeParse({ ...user, department: '보안팀' }).success).toBe(false)
+    expect(userSchema.safeParse({ ...user, agent_ids: [] }).success).toBe(false)
+    // 이메일은 받지 않는다
+    expect(userSchema.parse({ ...user, email: 'a@example.com' })).not.toHaveProperty('email')
   })
 
   it('에이전트 표시 이름을 비우면 종류 이름으로 저장한다', () => {

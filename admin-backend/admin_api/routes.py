@@ -13,7 +13,7 @@ from admin_api import crud, policy_engine, tokens
 from admin_api.db import get_db
 from admin_api.errors import ApiError
 from admin_api.models import AccessPolicy, Agent, AgentUser, TargetServer
-from admin_api.schemas import (POLICY_TARGET_FIELDS, AgentCreate, AgentRead, AgentUpdate, AgentUserCreate,
+from admin_api.schemas import (DEPARTMENTS, POLICY_TARGET_FIELDS, AgentCreate, AgentRead, AgentUpdate, AgentUserCreate,
                                AgentUserRead, AgentUserUpdate, PolicyCheckRequest, PolicyCheckResponse,
                                PolicyCreate, PolicyRead, PolicyUpdate, ServerCreate, ServerRead, ServerUpdate,
                                TokenIssued)
@@ -48,6 +48,18 @@ def update_user(user_id: str, body: AgentUserUpdate, db: Session = DB):
     return crud.update(db, user, changes)
 
 
+@router.delete('/agent-users/{user_id}', status_code=204, tags=['agent-users'])
+def delete_user(user_id: str, db: Session = DB):
+    """사용자를 지우고, 그 사용자를 직접 고른 정책의 대상 목록에서도 뺀다 (토큰도 함께 사라진다)."""
+    user = crud.get_or_404(db, AgentUser, user_id)
+    for policy in db.scalars(select(AccessPolicy)):
+        if user_id in policy.user_ids:
+            policy.user_ids = [u for u in policy.user_ids if u != user_id]
+    db.delete(user)
+    db.commit()
+    return Response(status_code=204)
+
+
 @router.post('/agent-users/{user_id}/token', response_model=TokenIssued, status_code=201, tags=['agent-users'])
 def issue_token(user_id: str, db: Session = DB):
     """토큰을 새로 발급한다. 기존 토큰은 즉시 무효가 된다. 원문은 이 응답에서 한 번만 보인다."""
@@ -70,9 +82,8 @@ def revoke_token(user_id: str, db: Session = DB):
 
 @router.get('/departments', response_model=list[str], tags=['agent-users'])
 def list_departments(db: Session = DB):
-    """정책에서 고를 수 있는 부서 = 사용자에 입력된 부서 값."""
-    return db.scalars(select(AgentUser.department).where(AgentUser.department.is_not(None))
-                      .distinct().order_by(AgentUser.department)).all()
+    """정책에서 고를 수 있는 부서 = 정해진 부서 목록 + (목록 도입 전에 입력된) 사용자 부서 값."""
+    return crud.known_departments(db)
 
 
 # ── 에이전트 종류 (B-03) ──────────────────────────────────

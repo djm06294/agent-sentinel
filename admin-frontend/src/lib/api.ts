@@ -10,13 +10,15 @@ interface Timestamps {
 export interface AgentUser extends Timestamps {
   id: string
   name: string
-  email: string | null
   department: string | null
   /** 이 사용자가 쓸 수 있는 에이전트 종류. 목록에 없는 에이전트로 오면 차단 */
   agent_ids: string[]
   is_active: boolean
   has_token: boolean
 }
+
+/** 사용자가 고르는 부서. 백엔드 admin_api/schemas.py DEPARTMENTS와 같은 값 */
+export const DEPARTMENTS = ['연구개발팀', '생산관리팀', '품질관리팀', '구매팀', '경영지원팀'] as const
 
 /** 에이전트 종류. 백엔드 AgentKind, Gateway의 clientInfo 인식 결과와 같은 값 */
 export const AGENT_KINDS = [
@@ -117,7 +119,10 @@ const resource = <T, Input>(path: string) => ({
 })
 
 export const api = {
-  users: resource<AgentUser, AgentUserInput>('/agent-users'),
+  users: {
+    ...resource<AgentUser, AgentUserInput>('/agent-users'),
+    remove: (id: string) => request<void>('DELETE', `/agent-users/${encodeURIComponent(id)}`),
+  },
   agents: resource<Agent, AgentInput>('/agents'),
   servers: resource<Server, ServerInput>('/servers'),
   departments: () => request<string[]>('GET', '/departments'),

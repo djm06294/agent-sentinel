@@ -10,14 +10,15 @@ Identifier = Annotated[str, StringConstraints(min_length=1, max_length=128,
                                              pattern=r'^[A-Za-z0-9][A-Za-z0-9_.:/-]*$')]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
-Email = Annotated[str, StringConstraints(strip_whitespace=True, max_length=254,
-                                        pattern=r'^[^@\s]+@[^@\s]+\.[^@\s]+$')]
 
 Effect = Literal['ALLOW', 'DENY']
 # 에이전트 종류. Gateway가 MCP clientInfo로 알아낸 값과 같아야 한다 (mcp-gateway/src/agent-kind.ts).
 AgentKind = Literal['claude_code', 'cursor', 'codex']
 DbType = Literal['POSTGRESQL', 'MYSQL', 'MARIADB', 'SQLSERVER', 'SQLITE', 'ORACLE']
 McpType = Literal['DBHUB']
+# 사용자가 고르는 부서. 화면(admin-frontend/src/lib/api.ts DEPARTMENTS)과 같은 순서·값이어야 한다.
+DEPARTMENTS = ('연구개발팀', '생산관리팀', '품질관리팀', '구매팀', '경영지원팀')
+Department = Literal[DEPARTMENTS]
 
 
 class Input(BaseModel):
@@ -49,8 +50,7 @@ class Output(BaseModel):
 class AgentUserCreate(Input):
     id: Identifier
     name: Name
-    email: Email | None = None
-    department: Name | None = None
+    department: Department | None = None
     agent_ids: list[Identifier] = []
     is_active: bool = True
 
@@ -58,8 +58,7 @@ class AgentUserCreate(Input):
 class AgentUserUpdate(Patch):
     non_nullable = frozenset({'name', 'agent_ids', 'is_active'})
     name: Name | None = None
-    email: Email | None = None
-    department: Name | None = None
+    department: Department | None = None
     agent_ids: list[Identifier] | None = None
     is_active: bool | None = None
 
@@ -67,7 +66,6 @@ class AgentUserUpdate(Patch):
 class AgentUserRead(Output):
     id: str
     name: str
-    email: str | None
     department: str | None
     agent_ids: list[str]
     is_active: bool

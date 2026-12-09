@@ -32,7 +32,7 @@ const groups: { title: string; items: NavItem[] }[] = [
     title: '접근 통제',
     items: [
       { to: '/policies', label: '접근 정책', icon: ShieldCheck, ready: true },
-      { to: '/users', label: '사용자', icon: Users, ready: true },
+      { to: '/users', label: '등록된 사용자', icon: Users, ready: true },
       { to: '/agents', label: '에이전트', icon: Bot, ready: true },
       { to: '/servers', label: '대상 서버', icon: Server, ready: true },
     ],

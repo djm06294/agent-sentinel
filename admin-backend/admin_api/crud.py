@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from admin_api.errors import ApiError, not_found
 from admin_api.models import Agent, AgentUser, Base, TargetServer
-from admin_api.schemas import POLICY_TARGET_FIELDS
+from admin_api.schemas import DEPARTMENTS, POLICY_TARGET_FIELDS
 
 M = TypeVar('M', bound=Base)
 
@@ -30,6 +30,13 @@ def require_all(db: Session, model: type[Base], keys: list, field: str) -> None:
         require(db, model, key, field)
 
 
+def known_departments(db: Session) -> list[str]:
+    """정해진 부서 목록 뒤에, 목록에 없지만 사용자에 남아 있는 예전 부서 값을 붙인다."""
+    used = db.scalars(select(AgentUser.department).where(AgentUser.department.is_not(None))
+                      .distinct().order_by(AgentUser.department)).all()
+    return [*DEPARTMENTS, *(d for d in used if d not in DEPARTMENTS)]
+
+
 def policy_targets(db: Session, data: dict) -> dict:
     """정책 대상(사용자·부서, 에이전트, 서버)을 검사하고 정리한 값을 돌려준다.
 
@@ -42,7 +49,7 @@ def policy_targets(db: Session, data: dict) -> dict:
         raise ApiError(422, 'validation_error', 'Select users or departments, or all users')
     else:
         require_all(db, AgentUser, out['user_ids'], 'user_ids')
-        known = set(db.scalars(select(AgentUser.department).where(AgentUser.department.is_not(None))))
+        known = set(known_departments(db))
         for department in out['departments']:
             if department not in known:
                 raise ApiError(422, 'invalid_reference', f'departments refers to a missing department: {department}')

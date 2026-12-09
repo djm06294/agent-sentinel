@@ -25,6 +25,7 @@ class AgentUser(Timestamps, Base):
     __tablename__ = 'agent_user'
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
+    # 사용자 자가 등록에서 이메일을 받지 않기로 해 API에서는 뺐다. 기존 값 보존을 위해 컬럼만 남겨 둔다.
     email: Mapped[str | None] = mapped_column(String(254))
     department: Mapped[str | None] = mapped_column(String(100))
     # 이 사용자가 쓸 수 있는 에이전트 종류(agent.id) 목록. 목록에 없는 에이전트로 오면 정책과 상관없이 차단.
