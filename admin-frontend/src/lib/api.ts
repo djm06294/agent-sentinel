@@ -45,6 +45,13 @@ export interface TokenStatus {
   expires_at: string | null
 }
 
+export interface EnrollmentIssued {
+  user_id: string
+  enrollment: string
+  code_expires_at: string
+  token_expires_in_days: number
+}
+
 export interface SelfProfile {
   id: string
   name: string
@@ -188,6 +195,8 @@ export const api = {
     ...resource<AgentUser, AgentUserInput>('/agent-users'),
     remove: (id: string) => request<void>('DELETE', `/agent-users/${encodeURIComponent(id)}`),
     approve: (id: string) => request<AgentUser>('PATCH', `/agent-users/${encodeURIComponent(id)}`, { is_approved: true }),
+    issueEnrollment: (id: string, days: number) =>
+      request<EnrollmentIssued>('POST', `/agent-users/${encodeURIComponent(id)}/enrollment`, { expires_in_days: days }),
   },
   agents: resource<Agent, AgentInput>('/agents'),
   servers: {
@@ -233,6 +242,10 @@ export function errorMessage(error: unknown): string {
       return '로그인이 필요합니다.'
     case 'unapproved_user':
       return '먼저 사용자를 승인하세요.'
+    case 'inactive_user':
+      return '사용이 꺼진 사용자입니다. 먼저 사용 스위치를 켜세요.'
+    case 'gate_url_not_configured':
+      return '게이트 주소(ADMIN_GATE_PUBLIC_URL)가 설정되지 않아 발급할 수 없습니다.'
     default:
       return error.message
   }
