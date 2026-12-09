@@ -56,6 +56,26 @@ def policy_targets(db: Session, data: dict) -> dict:
     # 같은 값을 두 번 골라도 한 번만 저장
     for field in ('user_ids', 'departments', 'agent_ids', 'server_ids'):
         out[field] = list(dict.fromkeys(out[field]))
+    return _check_scope(out)
+
+
+def _check_scope(out: dict) -> dict:
+    """스키마·테이블 범위. 목록 값은 스키마 모델에서 이미 소문자로 바뀌었다."""
+    if out['all_schemas']:
+        out['schema_names'] = []
+    elif not out['schema_names']:
+        raise ApiError(422, 'validation_error', 'Select schemas or set all_schemas')
+    if out['all_tables']:
+        out['table_names'] = []
+    elif not out['table_names']:
+        raise ApiError(422, 'validation_error', 'Select tables or set all_tables')
+    if not out['all_schemas'] and not out['all_tables']:
+        schemas = set(out['schema_names'])
+        for name in out['table_names']:
+            if name.split('.', 1)[0] not in schemas:
+                raise ApiError(422, 'invalid_reference', f'table_names refers to a schema not in schema_names: {name}')
+    for field in ('schema_names', 'table_names'):
+        out[field] = list(dict.fromkeys(out[field]))
     return out
 
 

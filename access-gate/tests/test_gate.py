@@ -25,7 +25,7 @@ def engine():
     engine.dispose()
 
 
-def seed(engine, *, token, user_active=True, policy_effect='ALLOW', policy_on=True):
+def seed(engine, *, token, user_active=True, policy_level='READ_ONLY', policy_on=True):
     """사용자 1명(주영), 에이전트 1개, 업무 DB 서버 1대, 정책 1개."""
     with Session(engine) as db:
         db.add(Agent(id='claude_code', name='Claude Code'))
@@ -34,7 +34,7 @@ def seed(engine, *, token, user_active=True, policy_effect='ALLOW', policy_on=Tr
                          token_hash=tokens.hash_token(token),
                          token_expires_at=tokens.utc_now() + timedelta(days=30), is_active=user_active))
         if policy_on:
-            db.add(AccessPolicy(name='보안팀 업무 DB 허용', effect=policy_effect, priority=100,
+            db.add(AccessPolicy(name='보안팀 업무 DB 허용', permission_level=policy_level, priority=100,
                                 all_users=False, user_ids=['user-a'], all_agents=True, agent_ids=[],
                                 all_servers=True, server_ids=[]))
         db.commit()
@@ -98,7 +98,7 @@ def test_no_matching_policy_is_forbidden_and_not_forwarded(engine):
 
 def test_deny_policy_is_forbidden(engine):
     token = tokens.generate_token()
-    seed(engine, token=token, policy_effect='DENY')
+    seed(engine, token=token, policy_level='NO_ACCESS')
     calls = []
     client = make_client(engine, lambda r: calls.append(r) or ok_upstream(r))
     r = client.post('/mcp', json=BODY, headers={'Authorization': f'Bearer {token}'})

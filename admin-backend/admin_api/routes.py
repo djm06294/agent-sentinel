@@ -6,7 +6,7 @@ policy/check는 MCP 전용 토큰으로 보호한다. 지금은 127.0.0.1에만 
 import uuid
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Header, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -188,9 +188,12 @@ def list_policies(db: Session = DB):
 
 
 @router.post('/policies', response_model=PolicyRead, status_code=201, tags=['policies'])
-def create_policy(body: PolicyCreate, db: Session = DB):
+def create_policy(body: PolicyCreate, db: Session = DB,
+                  x_admin_user: str | None = Header(default=None, max_length=128)):
+    # 작성자는 Caddy가 넘기는 X-Admin-User 헤더 값이다 (관리자 로그인 T-03 전에는 비어 있을 수 있다)
     data = body.model_dump()
     data.update(crud.policy_targets(db, data))
+    data['created_by'] = data['updated_by'] = x_admin_user
     return crud.create(db, AccessPolicy(**data))
 
 
@@ -200,12 +203,14 @@ def get_policy(policy_id: uuid.UUID, db: Session = DB):
 
 
 @router.patch('/policies/{policy_id}', response_model=PolicyRead, tags=['policies'])
-def update_policy(policy_id: uuid.UUID, body: PolicyUpdate, db: Session = DB):
+def update_policy(policy_id: uuid.UUID, body: PolicyUpdate, db: Session = DB,
+                  x_admin_user: str | None = Header(default=None, max_length=128)):
     policy = crud.get_or_404(db, AccessPolicy, policy_id)
     changes = body.changes()
     if set(POLICY_TARGET_FIELDS) & changes.keys():
         merged = {f: changes.get(f, getattr(policy, f)) for f in POLICY_TARGET_FIELDS}
         changes.update(crud.policy_targets(db, merged))
+    changes['updated_by'] = x_admin_user
     return crud.update(db, policy, changes)
 
 
