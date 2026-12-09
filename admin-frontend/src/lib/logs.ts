@@ -76,8 +76,10 @@ export const logsApi = {
 
 export const LOG_STATUS_LABEL: Record<LogStatus, string> = { success: '성공', failure: '실패', denied: '차단' }
 
-/** Gateway가 SQL을 분석해 남기는 action. 그 밖의 값(예전 tool_call)은 그대로 보여준다 */
+/** Gateway가 남기는 action (mcp-gateway/src/sql-summary.ts). 모르는 값은 그대로 보여준다 */
 export const ACTION_LABEL: Record<string, string> = {
+  search: '구조 검색',
+  tool_call: '도구 호출',
   read: '조회',
   insert: '추가',
   update: '수정',
