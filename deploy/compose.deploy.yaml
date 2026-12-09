@@ -37,6 +37,8 @@ services:
       POSTGRES_PASSWORD: ${BUSINESS_POSTGRES_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}
       # 읽기 전용 계정(sentinel_biz_ro)의 비밀번호. init/00_roles.sh가 만든다
       BUSINESS_RO_PASSWORD: ${BUSINESS_RO_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}
+      # 읽기·쓰기 계정 sentinel_biz_rw의 비밀번호 (init/00_roles.sh와 migrate/001_rw_role.sql이 쓴다)
+      BUSINESS_RW_PASSWORD: ${BUSINESS_RW_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}
     volumes:
       - business-data:/var/lib/postgresql/data
       - ./business-db/init:/docker-entrypoint-initdb.d:ro
@@ -53,7 +55,10 @@ services:
       dockerfile: dbhub.Dockerfile
     environment:
       BUSINESS_RO_USER: sentinel_biz_ro
+      # 읽기·쓰기 연결(biz_rw). dbhub-entrypoint.sh가 TOML 설정을 만든다
+      BUSINESS_RW_USER: sentinel_biz_rw
       BUSINESS_RO_PASSWORD: ${BUSINESS_RO_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}
+      BUSINESS_RW_PASSWORD: ${BUSINESS_RW_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}
       BUSINESS_POSTGRES_DB: ${BUSINESS_POSTGRES_DB:-enterprise_db}
       # 게이트가 보내는 Host 헤더(dbhub:8080)를 허용한다 (DBHub의 Host 검사)
       DBHUB_ALLOWED_HOSTS: dbhub:8080
