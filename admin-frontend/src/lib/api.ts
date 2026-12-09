@@ -28,7 +28,21 @@ export interface AgentUser extends Timestamps {
   agent_ids: string[]
   is_active: boolean
   has_token: boolean
+  /** 토큰 만료 시각. 토큰이 없으면 null */
+  token_expires_at?: string | null
 }
+
+/** 등록 문자열 발급 응답. enrollment 원문은 이 응답에서만 보인다 */
+export interface EnrollmentIssued {
+  user_id: string
+  enrollment: string
+  code_expires_at: string
+  token_expires_in_days: number
+}
+
+/** 토큰 유효기간(일). 백엔드 admin_api/tokens.py와 같은 값 */
+export const TOKEN_DAYS_DEFAULT = 90
+export const TOKEN_DAYS_MAX = 365
 
 /** 사용자가 고르는 부서. 백엔드 admin_api/schemas.py DEPARTMENTS와 같은 값 */
 export const DEPARTMENTS = ['연구개발팀', '생산관리팀', '품질관리팀', '구매팀', '경영지원팀'] as const
@@ -148,6 +162,11 @@ export const api = {
   users: {
     ...resource<AgentUser, AgentUserInput>('/agent-users'),
     remove: (id: string) => request<void>('DELETE', `/agent-users/${encodeURIComponent(id)}`),
+    /** 1회용 등록 문자열(10분)을 만든다. 쓰이는 순간 토큰이 발급되고 기존 토큰은 무효가 된다 */
+    issueEnrollment: (id: string, expiresInDays: number) =>
+      request<EnrollmentIssued>('POST', `/agent-users/${encodeURIComponent(id)}/enrollment`, {
+        expires_in_days: expiresInDays,
+      }),
   },
   agents: resource<Agent, AgentInput>('/agents'),
   servers: {

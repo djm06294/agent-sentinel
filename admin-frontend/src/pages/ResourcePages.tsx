@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { ExternalLink } from 'lucide-react'
+import { ExternalLink, KeyRound } from 'lucide-react'
+import { useState } from 'react'
 
 import { Mono } from '@/components/common'
 import { ResourcePage } from '@/components/ResourcePage'
@@ -21,7 +22,8 @@ import {
 } from '@/lib/api'
 import { keys, useAgents, usePolicies, useServers, useUsers } from '@/lib/queries'
 import { agentSchema, serverSchema, userSchema, type AgentForm, type ServerForm, type UserForm } from '@/lib/schemas'
-import { formatKst } from '@/lib/utils'
+import { formatKst, formatKstDate, parseUtc } from '@/lib/utils'
+import { EnrollmentDialog } from '@/pages/users/EnrollmentDialog'
 
 const updatedColumn = {
   header: '수정',
@@ -35,7 +37,9 @@ export function UsersPage() {
   const policies = usePolicies().data ?? []
   const agentName = (id: string) => agents.find((a) => a.id === id)?.name ?? id
   const policiesOf = (id: string) => policies.filter((p) => p.user_ids.includes(id))
+  const [enrolling, setEnrolling] = useState<AgentUser | null>(null)
   return (
+    <>
     <ResourcePage<AgentUser, UserForm>
       title="등록된 사용자"
       description="사용자가 등록 페이지에서 스스로 등록한 목록입니다. 접근 권한은 접근 정책에서 부여하며, 비활성화하면 모든 요청이 차단됩니다."
@@ -70,8 +74,21 @@ export function UsersPage() {
         },
         {
           header: '접속 토큰',
-          // TODO(T-03): 토큰 발급·폐기 API가 생기면 발급 버튼 + 1회 표시
-          cell: (u) => <span className="text-muted-foreground text-xs">{u.has_token ? '발급됨' : '발급 준비 중'}</span>,
+          cell: (u) => (
+            <div className="flex items-center gap-2">
+              <TokenStatus user={u} />
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 px-2 text-xs"
+                disabled={!u.is_active}
+                title={u.is_active ? undefined : '비활성 사용자는 등록할 수 없습니다'}
+                onClick={() => setEnrolling(u)}
+              >
+                <KeyRound /> 등록 문자열
+              </Button>
+            </div>
+          ),
         },
         { ...updatedColumn, header: '등록·수정' },
       ]}
@@ -113,6 +130,21 @@ export function UsersPage() {
         },
       }}
     />
+    <EnrollmentDialog user={enrolling} onClose={() => setEnrolling(null)} />
+    </>
+  )
+}
+
+/** 토큰 상태: 없음 / 만료됨 / 만료일 */
+function TokenStatus({ user }: { user: AgentUser }) {
+  if (!user.has_token) return <span className="text-muted-foreground text-xs">없음</span>
+  const expires = user.token_expires_at
+  if (expires && parseUtc(expires).getTime() <= Date.now())
+    return <span className="text-deny text-xs font-medium">만료됨</span>
+  return (
+    <span className="text-xs" title={expires ? `만료 ${formatKst(expires)}` : undefined}>
+      발급됨{expires && <span className="text-muted-foreground"> · {formatKstDate(expires)}까지</span>}
+    </span>
   )
 }
 
