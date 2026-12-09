@@ -205,6 +205,7 @@ export const api = {
     objects: (id: string) => request<ServerObject[]>('GET', `/servers/${encodeURIComponent(id)}/objects`),
   },
   departments: () => request<string[]>('GET', '/departments'),
+  businessDatabases: () => request<string[]>('GET', '/business-databases'),
   admin: {
     login: (username: string, password: string) => request<AdminSession>('POST', '/admin/login', { username, password }),
     logout: () => request<void>('POST', '/admin/logout'),
