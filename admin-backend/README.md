@@ -74,7 +74,7 @@ docker compose up -d --build control-db admin-api
 Invoke-RestMethod http://localhost:8001/ready
 ```
 
-시작할 때 `alembic upgrade head`로 테이블을 만듭니다. `CONTROL_POSTGRES_PASSWORD`를 비워 두면 `POSTGRES_PASSWORD`를 같이 씁니다.
+`alembic upgrade head`로 테이블을 만듭니다. API가 시작할 때는 하지 않고, `admin-migrate` 서비스가 소유자 계정으로 한 번 실행합니다 (PR F-2). 런타임은 DML 권한만 있는 `sentinel_admin_app`(배포 시)으로 접속합니다. `CONTROL_POSTGRES_PASSWORD`를 비워 두면 `POSTGRES_PASSWORD`를 같이 씁니다.
 
 **로컬 Python (이 폴더에서)**
 

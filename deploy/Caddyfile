@@ -53,6 +53,11 @@
 			header_up -X-Admin-User
 		}
 	}
+	# 로그 쓰기 경로(POST /api/v1/logs). 아래 기본 인증 블록에서 403으로 막는다
+	@log_write {
+		method POST
+		path /api/v1/logs
+	}
 
 	# 나머지(관리자 콘솔·관리 API·로그 API)는 아이디·비밀번호로 막는다.
 	# 아직 앱 로그인(T-03)이 없으므로 웹 서버에서 막는다.
@@ -61,6 +66,11 @@
 			{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
 		}
 
+		# 로그 쓰기는 접근 게이트(/gate/logs, 사용자 토큰)로만 받는다. 관리자 기본 인증으로 가짜 로그를 넣지 못하게 POST만 막는다.
+		# GET(로그·알림 조회)은 관리자 화면이 쓰므로 그대로 둔다 (PR F-4)
+		handle @log_write {
+			respond "log writes go through /gate/logs" 403
+		}
 		# 개발 서버(vite.config.ts) 프록시와 같은 규칙: 먼저 적은 경로가 먼저 맞는다
 		handle /api/v1/* {
 			reverse_proxy log-api:8000

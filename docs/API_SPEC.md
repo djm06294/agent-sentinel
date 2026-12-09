@@ -4,7 +4,7 @@ Base URL: `http://localhost:8000`. JSON 본문, Content-Type `application/json`.
 
 | 메서드/경로 | 성공 | 기능 |
 |---|---|---|
-| POST /api/v1/logs | 201 | 검증 후 커밋된 로그 반환 |
+| POST /api/v1/logs | 201 | 검증 후 커밋된 로그 반환. 데모 서버에서는 관리자 웹 경로(Caddy)로 보내면 403이다. 로그는 `/gate/logs`(사용자 토큰)로만 받는다 (PR F-4) |
 | GET /api/v1/logs | 200 | 로그 목록 (아래 "로그 목록") |
 | GET /api/v1/logs/{log_id} | 200 | UUID 단건 조회 |
 | GET /api/v1/stats | 200 | 대시보드 통계 (아래 "대시보드 통계") |
