@@ -234,6 +234,17 @@ def list_server_objects(server_id: str, db: Session = DB):
         raise ApiError(503, 'objects_unavailable', '업무 DB에 연결하지 못해 테이블 목록을 가져올 수 없습니다.')
 
 
+@router.get('/business-databases', response_model=list[str], tags=['servers'])
+def list_business_databases():
+    """대상 서버의 데이터베이스 이름으로 고를 수 있는 업무 DB 이름. 업무 DB 연결 설정(ADMIN_BUSINESS_DB_URL)에서 읽는다.
+    업무 DB는 연결 하나뿐이라 보통 한 개이고, 설정이 없으면 빈 목록이다."""
+    url = get_settings().business_db_url
+    if url is None:
+        return []
+    name = business_database_name(url.get_secret_value())
+    return [name] if name else []
+
+
 # ── 접근 정책 (B-05) ──────────────────────────────────────
 @router.get('/policies', response_model=list[PolicyRead], tags=['policies'])
 def list_policies(db: Session = DB):
