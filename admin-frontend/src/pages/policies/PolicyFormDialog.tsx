@@ -256,10 +256,11 @@ export function PolicyFormDialog({ open, onOpenChange, policy, onSubmit, pending
     options: MultiOption[],
     allLabel: string,
     placeholder: string,
-  ) => (
-    <div className="grid gap-1.5">
-      <Label htmlFor={listField}>{label}</Label>
-      {textOnly ? (
+  ) =>
+    // 목록을 쓸 때는 targetField가 라벨과 오류를 한 번만 그린다. 직접 입력일 때만 여기서 그린다
+    textOnly ? (
+      <div className="grid gap-1.5">
+        <Label htmlFor={listField}>{label}</Label>
         <Controller
           control={control}
           name={listField}
@@ -274,118 +275,120 @@ export function PolicyFormDialog({ open, onOpenChange, policy, onSubmit, pending
             </div>
           )}
         />
-      ) : (
-        targetField(label, allField, listField, options, allLabel)
-      )}
-      <FieldError message={errors[listField]?.message} />
-    </div>
-  )
+        <FieldError message={errors[listField]?.message} />
+      </div>
+    ) : (
+      targetField(label, allField, listField, options, allLabel)
+    )
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl" {...guard.contentProps}>
-        <DialogHeader>
+      <DialogContent className="flex flex-col gap-4 overflow-hidden sm:max-w-xl" {...guard.contentProps}>
+        <DialogHeader className="shrink-0">
           <DialogTitle>{policy ? '접근 정책 수정' : '새 접근 정책'}</DialogTitle>
           <DialogDescription>누가 어떤 에이전트로 어떤 대상 서버의 어떤 테이블에 어느 수준까지 접근할 수 있는지 정합니다.</DialogDescription>
         </DialogHeader>
 
-        <form id="policy-form" onSubmit={submit} className="grid gap-5" noValidate>
-          <div className="grid gap-1.5">
-            <Label htmlFor="name">정책 이름</Label>
-            <Input id="name" placeholder="예: 연구개발팀 작업 테이블 조회" {...register('name')} />
-            <FieldError message={errors.name?.message} />
-          </div>
-
-          <div className="grid gap-1.5">
-            <Label>권한 수준</Label>
+        {/* 입력 칸만 스크롤된다. 제목과 저장·취소 버튼은 항상 보인다 */}
+        <div className="-mx-6 min-h-0 flex-1 overflow-y-auto px-6">
+          <form id="policy-form" onSubmit={submit} className="grid gap-5" noValidate>
+            <div className="grid gap-1.5">
+              <Label htmlFor="name">정책 이름</Label>
+              <Input id="name" placeholder="예: 연구개발팀 작업 테이블 조회" {...register('name')} />
+              <FieldError message={errors.name?.message} />
+            </div>
+  
+            <div className="grid gap-1.5">
+              <Label>권한 수준</Label>
+              <Controller
+                control={control}
+                name="permission_level"
+                render={({ field }) => (
+                  <div className="grid grid-cols-2 gap-2" role="radiogroup">
+                    {PERMISSION_LEVELS.map((level) => {
+                      const selected = field.value === level.value
+                      const tone = {
+                        deny: 'border-deny bg-deny/10 text-deny',
+                        neutral: 'border-foreground/40 bg-muted text-foreground',
+                        write: 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300',
+                        admin: 'border-violet-500 bg-violet-500/10 text-violet-700 dark:text-violet-300',
+                      }[level.tone]
+                      return (
+                        <button
+                          key={level.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          onClick={() => field.onChange(level.value as PermissionLevel)}
+                          className={cn(
+                            'grid gap-0.5 rounded-md border px-3 py-2 text-left transition-colors',
+                            selected ? tone : 'text-muted-foreground hover:bg-muted',
+                          )}
+                        >
+                          <span className="text-sm font-medium">{level.label} <span className="font-mono text-[11px] opacity-70">{level.value}</span></span>
+                          <span className="text-xs leading-snug opacity-80">{level.description}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              />
+              <p className="text-muted-foreground text-xs">권한 변경(GRANT 등)과 COPY는 어떤 수준에서도 차단됩니다.</p>
+            </div>
+  
+            {targetField('사용자 · 부서', 'all_users', 'users', userOptions, '전체 사용자')}
+            {targetField('에이전트', 'all_agents', 'agent_ids', agentOptions, '전체 에이전트')}
+            {targetField('대상 서버', 'all_servers', 'server_ids', serverOptions, '전체 서버')}
+  
+            {scopeField('테이블', 'all_tables', 'tables', tableOptions, '전체 테이블', '예: public.tasks, public.expenses')}
+            {policy && !policy.all_schemas && (
+              <p className="text-muted-foreground -mt-3 text-xs">
+                이 정책은 스키마 {policy.schema_names.join(', ')}로 제한되어 있습니다. 스키마 칸을 뺐어도 이 범위는 그대로 유지됩니다.
+              </p>
+            )}
+            {servers.length === 0 && (
+              <p className="text-muted-foreground -mt-3 text-xs">
+                등록된 대상 서버가 없습니다. 대상 서버 화면에서 먼저 등록하세요. 데이터베이스 이름은 업무 DB 이름과 같아야 합니다.
+              </p>
+            )}
+            {textOnly && objectError && (
+              <p className="text-deny -mt-3 text-xs">테이블 목록을 가져오지 못해 직접 입력으로 바뀌었습니다. {objectError.message}</p>
+            )}
+            {!textOnly && servers.length > 0 && scopeServerIds.length === 0 && (
+              <p className="text-muted-foreground -mt-3 text-xs">대상 서버를 고르면 테이블 목록이 나옵니다.</p>
+            )}
+  
+            <div className="grid grid-cols-[9rem_1fr] items-start gap-3">
+              <div className="grid gap-1.5">
+                <Label htmlFor="priority">우선순위</Label>
+                <Input id="priority" type="number" min={0} max={10000} {...register('priority', { valueAsNumber: true })} />
+                <FieldError message={errors.priority?.message} />
+              </div>
+              <p className="text-muted-foreground pt-7 text-xs leading-relaxed">
+                여러 정책이 겹치면 숫자가 가장 작은 정책이 정합니다. 같은 숫자면 낮은 권한 수준이 이깁니다.
+              </p>
+            </div>
+  
+            <div className="grid gap-1.5">
+              <Label htmlFor="description">설명 (선택)</Label>
+              <Textarea id="description" rows={2} {...register('description')} />
+              <FieldError message={errors.description?.message} />
+            </div>
+  
             <Controller
               control={control}
-              name="permission_level"
+              name="is_active"
               render={({ field }) => (
-                <div className="grid grid-cols-2 gap-2" role="radiogroup">
-                  {PERMISSION_LEVELS.map((level) => {
-                    const selected = field.value === level.value
-                    const tone = {
-                      deny: 'border-deny bg-deny/10 text-deny',
-                      neutral: 'border-foreground/40 bg-muted text-foreground',
-                      write: 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300',
-                      admin: 'border-violet-500 bg-violet-500/10 text-violet-700 dark:text-violet-300',
-                    }[level.tone]
-                    return (
-                      <button
-                        key={level.value}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        onClick={() => field.onChange(level.value as PermissionLevel)}
-                        className={cn(
-                          'grid gap-0.5 rounded-md border px-3 py-2 text-left transition-colors',
-                          selected ? tone : 'text-muted-foreground hover:bg-muted',
-                        )}
-                      >
-                        <span className="text-sm font-medium">{level.label} <span className="font-mono text-[11px] opacity-70">{level.value}</span></span>
-                        <span className="text-xs leading-snug opacity-80">{level.description}</span>
-                      </button>
-                    )
-                  })}
-                </div>
+                <label className="flex items-center gap-3 text-sm">
+                  <Switch checked={field.value} onCheckedChange={field.onChange} />
+                  정책 사용
+                </label>
               )}
             />
-            <p className="text-muted-foreground text-xs">권한 변경(GRANT 등)과 COPY는 어떤 수준에서도 차단됩니다.</p>
-          </div>
+          </form>
+        </div>
 
-          {targetField('사용자 · 부서', 'all_users', 'users', userOptions, '전체 사용자')}
-          {targetField('에이전트', 'all_agents', 'agent_ids', agentOptions, '전체 에이전트')}
-          {targetField('대상 서버', 'all_servers', 'server_ids', serverOptions, '전체 서버')}
-
-          {scopeField('테이블', 'all_tables', 'tables', tableOptions, '전체 테이블', '예: public.tasks, public.expenses')}
-          {policy && !policy.all_schemas && (
-            <p className="text-muted-foreground -mt-3 text-xs">
-              이 정책은 스키마 {policy.schema_names.join(', ')}로 제한되어 있습니다. 스키마 칸을 뺐어도 이 범위는 그대로 유지됩니다.
-            </p>
-          )}
-          {servers.length === 0 && (
-            <p className="text-muted-foreground -mt-3 text-xs">
-              등록된 대상 서버가 없습니다. 대상 서버 화면에서 먼저 등록하세요. 데이터베이스 이름은 업무 DB 이름과 같아야 합니다.
-            </p>
-          )}
-          {textOnly && objectError && (
-            <p className="text-deny -mt-3 text-xs">테이블 목록을 가져오지 못해 직접 입력으로 바뀌었습니다. {objectError.message}</p>
-          )}
-          {!textOnly && servers.length > 0 && scopeServerIds.length === 0 && (
-            <p className="text-muted-foreground -mt-3 text-xs">대상 서버를 고르면 테이블 목록이 나옵니다.</p>
-          )}
-
-          <div className="grid grid-cols-[9rem_1fr] items-start gap-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor="priority">우선순위</Label>
-              <Input id="priority" type="number" min={0} max={10000} {...register('priority', { valueAsNumber: true })} />
-              <FieldError message={errors.priority?.message} />
-            </div>
-            <p className="text-muted-foreground pt-7 text-xs leading-relaxed">
-              여러 정책이 겹치면 숫자가 가장 작은 정책이 정합니다. 같은 숫자면 낮은 권한 수준이 이깁니다.
-            </p>
-          </div>
-
-          <div className="grid gap-1.5">
-            <Label htmlFor="description">설명 (선택)</Label>
-            <Textarea id="description" rows={2} {...register('description')} />
-            <FieldError message={errors.description?.message} />
-          </div>
-
-          <Controller
-            control={control}
-            name="is_active"
-            render={({ field }) => (
-              <label className="flex items-center gap-3 text-sm">
-                <Switch checked={field.value} onCheckedChange={field.onChange} />
-                정책 사용
-              </label>
-            )}
-          />
-        </form>
-
-        <DialogFooter>
+        <DialogFooter className="shrink-0">
           <Button variant="outline" type="button" onClick={() => onOpenChange(false)}>
             취소
           </Button>
