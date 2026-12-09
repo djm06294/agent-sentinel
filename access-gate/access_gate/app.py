@@ -108,9 +108,11 @@ def create_app(session_factory, dbhub_url: str, dbhub_token: str, database: str,
 
             # 2. 정책 판단 (사용자·에이전트·대상 DB)
             agent_id = request.headers.get('x-agent-id', 'claude_code')
+            # 아직 SQL을 분석하지 않으므로 DB 요청은 읽기로 판정한다 (PR C 전까지 임시).
+            # 업무 DB 계정이 읽기 전용이라 이전 동작(허용 = 읽기만)과 같다. 기본값 identity를 쓰면 모두 허용되므로 쓰지 않는다.
             decision = policy_engine.check(db, PolicyCheckRequest(
                 user_id=user.id, agent_id=agent_id, database=database,
-                session_id=request.headers.get('mcp-session-id'),
+                session_id=request.headers.get('mcp-session-id'), action='read',
             ))
             if decision.decision != 'ALLOW':
                 return JSONResponse({'error': 'forbidden', 'reason': decision.reason},

@@ -81,21 +81,26 @@ class TargetServer(Timestamps, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
 
 
+PERMISSION_LEVELS = ('NO_ACCESS', 'READ_ONLY', 'READ_WRITE', 'ADMIN')
+
+
 class AccessPolicy(Timestamps, Base):
-    """(사용자·부서) × 에이전트 × 대상 서버 → 허용/차단.
+    """(사용자·부서) × 에이전트 × 대상 서버 × 스키마·테이블 → 권한 수준.
 
     all_*가 참이면 그 항목은 "전체", 거짓이면 목록에 든 것만 해당한다.
     목록은 JSON 배열로 두고 존재 여부는 API에서 검사한다 (사용자·에이전트·서버는 삭제 대신 비활성화).
+    테이블 이름은 '스키마.테이블' 소문자 형식이다.
     """
     __tablename__ = 'access_policy'
     __table_args__ = (
-        CheckConstraint("effect IN ('ALLOW', 'DENY')", name='ck_policy_effect'),
+        CheckConstraint(f"permission_level IN {PERMISSION_LEVELS}", name='ck_policy_permission_level'),
         CheckConstraint('priority BETWEEN 0 AND 10000', name='ck_policy_priority'),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
-    effect: Mapped[str] = mapped_column(String(8), nullable=False)
-    # 숫자가 작을수록 먼저 본다. 맞는 정책 중 가장 작은 숫자의 정책이 결과를 정한다.
+    # NO_ACCESS(접근 금지) / READ_ONLY(조회) / READ_WRITE(조회·변경) / ADMIN(구조 변경 포함, 아직 차단됨)
+    permission_level: Mapped[str] = mapped_column(String(16), nullable=False)
+    # 숫자가 작을수록 먼저 본다. 같은 숫자면 낮은 수준이 이긴다.
     priority: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
     all_users: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     user_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
@@ -104,5 +109,12 @@ class AccessPolicy(Timestamps, Base):
     agent_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     all_servers: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     server_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    all_schemas: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
+    schema_names: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list, server_default='[]')
+    all_tables: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
+    table_names: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list, server_default='[]')
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
     description: Mapped[str | None] = mapped_column(Text)
+    # 관리자 로그인(T-03) 전에는 비어 있을 수 있다. 값은 X-Admin-User 헤더에서 온다.
+    created_by: Mapped[str | None] = mapped_column(String(128))
+    updated_by: Mapped[str | None] = mapped_column(String(128))

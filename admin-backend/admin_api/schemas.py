@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, ClassVar, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, model_validator
 
 from admin_api.tokens import TOKEN_DAYS_DEFAULT, TOKEN_DAYS_MAX
 
@@ -158,17 +158,28 @@ class ServerRead(Output):
     is_active: bool
 
 
-# ── 접근 정책 (B-05) ──────────────────────────────────────
-# TODO(권한 고도화): 동작(조회/추가/수정/삭제)과 스키마·테이블 범위는 SQL 분석을 붙일 때 추가
+# ── 접근 정책 (B-05, 권한 고도화 PR A) ─────────────────────
 Priority = Annotated[int, Field(ge=0, le=10000)]
-# 정책 대상 필드. "전체"가 아니면 목록이 하나 이상 있어야 한다 (routes에서 합친 결과로 검사).
+# 정책 대상 필드. "전체"가 아니면 목록이 하나 이상 있어야 한다 (crud.policy_targets에서 합친 결과로 검사).
 POLICY_TARGET_FIELDS = ('all_users', 'user_ids', 'departments', 'all_agents', 'agent_ids',
-                        'all_servers', 'server_ids')
+                        'all_servers', 'server_ids', 'all_schemas', 'schema_names', 'all_tables', 'table_names')
+PermissionLevel = Literal['NO_ACCESS', 'READ_ONLY', 'READ_WRITE', 'ADMIN']
+
+
+def _lower(value: object) -> object:
+    # 스키마·테이블 이름은 소문자로 저장한다 (따옴표 없이 쓴 이름과 같은 규칙)
+    return value.lower() if isinstance(value, str) else value
+
+
+SchemaName = Annotated[str, BeforeValidator(_lower),
+                       StringConstraints(pattern=r'^[a-z_][a-z0-9_$]{0,62}$')]
+TableName = Annotated[str, BeforeValidator(_lower),
+                      StringConstraints(pattern=r'^[a-z_][a-z0-9_$]{0,62}\.[a-z_][a-z0-9_$]{0,62}$')]
 
 
 class PolicyCreate(Input):
     name: Name
-    effect: Effect
+    permission_level: PermissionLevel = 'READ_ONLY'
     priority: Priority = 100
     all_users: bool = False
     user_ids: list[Identifier] = []
@@ -177,14 +188,19 @@ class PolicyCreate(Input):
     agent_ids: list[Identifier] = []
     all_servers: bool = False
     server_ids: list[Identifier] = []
+    all_schemas: bool = True
+    schema_names: list[SchemaName] = []
+    all_tables: bool = True
+    table_names: list[TableName] = []
     is_active: bool = True
     description: Description | None = None
 
 
 class PolicyUpdate(Patch):
-    non_nullable = frozenset({'name', 'effect', 'priority', 'is_active', *POLICY_TARGET_FIELDS})
+    non_nullable = frozenset({'name', 'permission_level', 'priority', 'is_active', 'all_schemas', 'schema_names',
+                              'all_tables', 'table_names', *POLICY_TARGET_FIELDS})
     name: Name | None = None
-    effect: Effect | None = None
+    permission_level: PermissionLevel | None = None
     priority: Priority | None = None
     all_users: bool | None = None
     user_ids: list[Identifier] | None = None
@@ -193,6 +209,10 @@ class PolicyUpdate(Patch):
     agent_ids: list[Identifier] | None = None
     all_servers: bool | None = None
     server_ids: list[Identifier] | None = None
+    all_schemas: bool | None = None
+    schema_names: list[SchemaName] | None = None
+    all_tables: bool | None = None
+    table_names: list[TableName] | None = None
     is_active: bool | None = None
     description: Description | None = None
 
@@ -200,7 +220,7 @@ class PolicyUpdate(Patch):
 class PolicyRead(Output):
     id: uuid.UUID
     name: str
-    effect: str
+    permission_level: str
     priority: int
     all_users: bool
     user_ids: list[str]
@@ -209,11 +229,27 @@ class PolicyRead(Output):
     agent_ids: list[str]
     all_servers: bool
     server_ids: list[str]
+    all_schemas: bool
+    schema_names: list[str]
+    all_tables: bool
+    table_names: list[str]
     is_active: bool
     description: str | None
+    created_by: str | None
+    updated_by: str | None
 
 
-# ── 정책 확인 (B-06, 00번 7절) ────────────────────────────
+# ── 정책 확인 (B-06, 권한 고도화) ─────────────────────────
+class TableAccess(Input):
+    """SQL 한 번이 테이블 하나에 하는 일. table은 '스키마.테이블' 또는 'other'(규칙 밖 이름)."""
+    table: str
+    kind: Literal['read', 'insert', 'update', 'delete', 'ddl']
+
+
+PolicyAction = Literal['identity', 'search', 'read', 'insert', 'update', 'delete', 'ddl', 'privilege',
+                       'copy', 'other', 'unknown']
+
+
 class PolicyCheckRequest(BaseModel):
     # Gateway가 필드를 더 보내도 깨지지 않도록 모르는 필드는 무시
     model_config = ConfigDict(extra='ignore')
@@ -224,17 +260,28 @@ class PolicyCheckRequest(BaseModel):
     server_id: Identifier | None = None
     session_id: str | None = None
     tool_name: str | None = None
-    # TODO(권한 고도화): 동작·테이블 단위 정책이 생기면 판단에 사용
-    action: str | None = None
-    schemas: list[str] = []
-    tables: list[str] = []
+    # identity: initialize처럼 SQL이 없는 요청 (사용자·에이전트·서버만 확인)
+    action: PolicyAction = 'identity'
+    tables: list[TableAccess] = []
+    # 관리자 웹 '정책 시험'용. 있으면 서버가 직접 분석해서 action과 tables를 덮어쓴다.
+    sql: str | None = None
 
 
-DenyReason = Literal['NO_MATCHING_POLICY', 'POLICY_DENY', 'UNKNOWN_USER', 'USER_INACTIVE',
-                     'UNKNOWN_AGENT', 'AGENT_INACTIVE', 'AGENT_NOT_ASSIGNED', 'UNKNOWN_SERVER', 'SERVER_INACTIVE']
+DenyReason = Literal['NO_MATCHING_POLICY', 'UNKNOWN_USER', 'USER_INACTIVE', 'UNKNOWN_AGENT', 'AGENT_INACTIVE',
+                     'AGENT_NOT_ASSIGNED', 'UNKNOWN_SERVER', 'SERVER_INACTIVE', 'TABLE_NOT_ALLOWED',
+                     'TABLE_NO_ACCESS', 'INSUFFICIENT_PERMISSION', 'ACTION_NOT_ALLOWED', 'DDL_DISABLED',
+                     'SQL_UNPARSABLE', 'TABLE_NAME_UNSUPPORTED']
 
 
 class PolicyCheckResponse(BaseModel):
     decision: Effect
-    policy_id: uuid.UUID | None = None
     reason: DenyReason | None = None
+    message: str | None = None            # 한국어 설명. 서버가 만든다.
+    policy_id: uuid.UUID | None = None    # 결정에 쓰인 정책 (차단이면 차단을 만든 정책)
+    policy_name: str | None = None
+    table: str | None = None              # 차단된 테이블
+    required_level: PermissionLevel | None = None
+    granted_level: PermissionLevel | None = None
+    route: Literal['ro', 'rw'] | None = None  # 허용일 때 보낼 연결
+    action: str | None = None
+    tables: list[TableAccess] = []        # 분석 결과 (정책 시험 화면 표시용)
