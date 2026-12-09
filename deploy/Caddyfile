@@ -28,8 +28,11 @@
 		handle /api/v1/* {
 			reverse_proxy log-api:8000
 		}
+		# 관리자 이름은 기본 인증의 사용자 이름이다. 클라이언트가 보낸 같은 이름의 헤더는 덮어써진다 (정책 작성자 기록)
 		handle /api/* {
-			reverse_proxy admin-api:8001
+			reverse_proxy admin-api:8001 {
+				header_up X-Admin-User {http.auth.user.id}
+			}
 		}
 		handle {
 			root * /srv

@@ -1,6 +1,19 @@
 /** 관리자 백엔드(admin-backend) API 클라이언트. 형식은 docs/specs/11_관리자백엔드.md 5절. */
 
-export type Effect = 'ALLOW' | 'DENY'
+
+/** 권한 수준 (명세 1-1). 허용 쿼리와 색은 화면 표시용이다. */
+export type PermissionLevel = 'NO_ACCESS' | 'READ_ONLY' | 'READ_WRITE' | 'ADMIN'
+export const PERMISSION_LEVELS: readonly {
+  value: PermissionLevel
+  label: string
+  description: string
+  tone: 'deny' | 'neutral' | 'write' | 'admin'
+}[] = [
+  { value: 'NO_ACCESS', label: '접근 금지', description: '조회도 할 수 없습니다', tone: 'deny' },
+  { value: 'READ_ONLY', label: '조회', description: 'SELECT', tone: 'neutral' },
+  { value: 'READ_WRITE', label: '조회·변경', description: 'SELECT, INSERT, UPDATE, DELETE', tone: 'write' },
+  { value: 'ADMIN', label: '관리', description: '조회·변경 + 구조 변경(DDL). 구조 변경은 아직 게이트에서 차단됩니다', tone: 'admin' },
+]
 
 interface Timestamps {
   created_at: string
@@ -54,11 +67,11 @@ export interface Server extends Timestamps {
   is_active: boolean
 }
 
-/** (사용자·부서) × 에이전트 × 대상 서버 → 허용/차단. all_*가 true면 "전체"이고 목록은 비어 있다 */
+/** (사용자·부서) × 에이전트 × 대상 서버 × 스키마·테이블 → 권한 수준. all_*가 true면 "전체"이고 목록은 비어 있다 */
 export interface Policy extends Timestamps {
   id: string
   name: string
-  effect: Effect
+  permission_level: PermissionLevel
   priority: number
   all_users: boolean
   user_ids: string[]
@@ -67,11 +80,24 @@ export interface Policy extends Timestamps {
   agent_ids: string[]
   all_servers: boolean
   server_ids: string[]
+  all_schemas: boolean
+  schema_names: string[]
+  all_tables: boolean
+  /** '스키마.테이블' 소문자 */
+  table_names: string[]
   is_active: boolean
   description: string | null
+  created_by: string | null
+  updated_by: string | null
 }
 
-export type PolicyInput = Omit<Policy, 'id' | keyof Timestamps>
+/** 대상 DB의 테이블 한 개 (정책 화면의 선택 목록) */
+export interface ServerObject {
+  schema: string
+  table: string
+}
+
+export type PolicyInput = Omit<Policy, 'id' | 'created_by' | 'updated_by' | keyof Timestamps>
 export type AgentUserInput = Omit<AgentUser, 'has_token' | keyof Timestamps>
 export type AgentInput = Omit<Agent, keyof Timestamps>
 export type ServerInput = Omit<Server, keyof Timestamps>
@@ -119,7 +145,10 @@ const resource = <T, Input>(path: string) => ({
 export const api = {
   users: resource<AgentUser, AgentUserInput>('/agent-users'),
   agents: resource<Agent, AgentInput>('/agents'),
-  servers: resource<Server, ServerInput>('/servers'),
+  servers: {
+    ...resource<Server, ServerInput>('/servers'),
+    objects: (id: string) => request<ServerObject[]>('GET', `/servers/${encodeURIComponent(id)}/objects`),
+  },
   departments: () => request<string[]>('GET', '/departments'),
   policies: {
     ...resource<Policy, PolicyInput>('/policies'),

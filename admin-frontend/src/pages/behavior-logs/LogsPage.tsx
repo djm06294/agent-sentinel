@@ -5,16 +5,7 @@ import { Mono, PageHeader, TableState } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import {
-  ACTION_LABEL,
-  LOG_STATUS_LABEL,
-  PERIODS,
-  periodStart,
-  rowsSummary,
-  type BehaviorLog,
-  type LogStatus,
-  type Period,
-} from '@/lib/logs'
+import { ACTION_LABEL, DENIAL_LABEL, LOG_STATUS_LABEL, PERIODS, periodStart, rowsSummary, type BehaviorLog, type LogStatus, type Period } from '@/lib/logs'
 import { useAgents, useLogs, useUsers } from '@/lib/queries'
 import { formatKst } from '@/lib/utils'
 import { LogDetailDialog } from '@/pages/behavior-logs/LogDetailDialog'
@@ -195,7 +186,7 @@ export function LogsPage() {
                       <div className="flex items-center gap-1.5">
                         <LogStatusBadge status={log.status} />
                         {log.error_code && (
-                          <span className="text-muted-foreground font-mono text-xs">{log.error_code}</span>
+                          <span className="text-muted-foreground font-mono text-xs" title={DENIAL_LABEL[log.error_code]}>{log.error_code}</span>
                         )}
                       </div>
                     </TableCell>
