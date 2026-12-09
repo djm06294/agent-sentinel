@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -29,7 +31,8 @@ def seed(engine, *, token, user_active=True, policy_effect='ALLOW', policy_on=Tr
         db.add(Agent(id='claude_code', name='Claude Code'))
         db.add(TargetServer(id='biz-pg', name='업무 DB', database=DATABASE))
         db.add(AgentUser(id='user-a', name='김주영', agent_ids=['claude_code'],
-                         token_hash=tokens.hash_token(token), is_active=user_active))
+                         token_hash=tokens.hash_token(token),
+                         token_expires_at=tokens.utc_now() + timedelta(days=30), is_active=user_active))
         if policy_on:
             db.add(AccessPolicy(name='보안팀 업무 DB 허용', effect=policy_effect, priority=100,
                                 all_users=False, user_ids=['user-a'], all_agents=True, agent_ids=[],

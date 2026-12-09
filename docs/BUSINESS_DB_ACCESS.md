@@ -41,7 +41,16 @@ Claude Code                            Caddy (HTTPS, 기본 인증 없음 → �
 
 재발급하면 기존 토큰은 즉시 무효가 된다. 폐기 API는 토큰을 지운다.
 
-구현 현황: 발급 `POST /api/agent-users/{id}/token`, 폐기 `DELETE /api/agent-users/{id}/token` (구현 완료, 테스트 포함).
+구현 현황: 발급 `POST /api/agent-users/{id}/token`(기간 `expires_in_days`, 기본 90일·최대 365일), 만료 시각 변경 `PATCH`(토큰 값은 그대로), 상태 조회 `GET`, 폐기 `DELETE` (구현 완료, 테스트 포함). 사용자 PC에는 아래 4-1절의 등록 문자열로 전달한다.
+
+## 4-1. 토큰 기한과 PC 등록 (구현 완료)
+
+- **만료**: 토큰마다 만료 시각이 있다. 만료되었거나 만료 시각이 비어 있으면 게이트가 401 `TOKEN_EXPIRED`로 거절한다. 관리자는 발급할 때 기간을 정하고, 나중에 `PATCH`로 만료 시각을 바꿀 수 있다 (지금부터 최대 365일).
+- **등록 문자열**: 관리자가 `POST /api/agent-users/{id}/enrollment`로 만든다. `ENR-`로 시작하는 한 줄이며, 게이트 주소와 1회용 등록 코드를 담는다. 10분 안에 한 번만 쓸 수 있다. 토큰은 들어 있지 않다.
+- **등록**: 사용자는 등록 문자열을 에이전트에게 전한다. 에이전트가 `sentinel_enroll` 도구로 게이트에 보내면 토큰이 발급되어 PC의 사용자 전용 파일(기본 `~/.agent-sentinel/token.json`, `GATEWAY_TOKEN_FILE`로 바꿀 수 있음)에 저장된다. 토큰 값은 대화에 나오지 않는다. 등록하면 같은 사용자의 기존 토큰은 무효가 된다 (다른 PC의 토큰도 포함).
+- **확인**: 에이전트가 `sentinel_token_status` 도구로 사용자, 만료 시각, 남은 일수, 대기 중인 로그 수를 본다. 게이트의 `GET /token`을 그 토큰으로 호출한 결과다.
+- **거절 사유**: 게이트는 401 응답에 `reason`을 담는다. `TOKEN_MISSING`(헤더 없음), `TOKEN_INVALID`(틀림·폐기), `TOKEN_EXPIRED`(만료, `expires_at` 포함). 등록 코드는 `ENROLL_CODE_INVALID`(잘못되었거나 이미 쓰임), `ENROLL_CODE_EXPIRED`(10분 지남). 사용자가 비활성이면 403 `USER_INACTIVE`.
+- **로그 전송**: 토큰이 없거나 틀리거나 만료되면 Gateway는 행동 이벤트를 대기 파일로 남기고 1분 뒤에 다시 보낸다. 등록되면 대기 파일이 바로 전송된다. 등록 전의 기록을 소급해서 올리지는 않는다.
 
 ## 5. 권한 검사 (2차, 서버)
 
@@ -79,7 +88,7 @@ Claude Code                            Caddy (HTTPS, 기본 인증 없음 → �
 - 접근 게이트를 별도 서비스로 만들지, admin-api에 넣을지
 - DBHub 자체에 토큰 검사 기능이 있는지 (있다면 프록시를 생략할 수 있음) — DBHub 문서 확인 필요
 - 변경(INSERT/UPDATE/DELETE) SQL을 허용할 대상과 승인 방식
-- 토큰 만료 주기 (무기한 vs. 주기 갱신)
+- ~~토큰 만료 주기~~: 발급할 때 기간을 정한다 (기본 90일, 최대 365일). 관리자는 만료 시각을 바꿀 수 있다 (4-1절)
 - 요청 횟수 제한의 기준 값
 
 ## 9-1. PC 설정 (Gateway 원격 모드)
@@ -89,13 +98,13 @@ Gateway는 `GATEWAY_REMOTE_URL`이 있으면 PC의 DBHub 대신 서버 게이트
 | 환경변수 | 값 |
 |---|---|
 | `GATEWAY_REMOTE_URL` | `https://<서버 주소>/gate/mcp` |
-| `GATEWAY_REMOTE_TOKEN` | 관리자 콘솔에서 발급한 사용자 토큰 |
+| `GATEWAY_REMOTE_TOKEN` | (선택) 환경 변수로 토큰을 줄 때만. 보통은 4-1절의 등록으로 토큰 파일에 저장된다 |
 | `GATEWAY_USER_ID` | 콘솔에 등록한 사용자 ID (토큰과 같은 사람) |
 | `GATEWAY_DATABASE` | `enterprise_db` |
 
 원격 모드에서는 DBHub 인자(`--dsn` 등)를 쓰지 않습니다. PC에는 DB 접속 정보가 없어도 됩니다. 로컬 SQLite DBHub를 쓰려면 `GATEWAY_REMOTE_URL`을 지정하지 않으면 됩니다.
 
-중계기는 요청을 한 번에 하나씩 보내고, 첫 응답의 세션 ID를 이후 요청에 붙입니다. 게이트가 거부하면(401·403) 해당 요청 id로 JSON-RPC 오류를 돌려줍니다.
+중계기는 요청을 한 번에 하나씩 보내고, 첫 응답의 세션 ID를 이후 요청에 붙입니다. 게이트가 거부하면(401·403) 해당 요청 id로 JSON-RPC 오류를 돌려주고, 오류 메시지에 게이트의 `reason`(예: `TOKEN_EXPIRED`)을 포함합니다. 그래서 에이전트가 거절 사유를 볼 수 있습니다.
 
 ## 10. 현재 확인되지 않은 것
 

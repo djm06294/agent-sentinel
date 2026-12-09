@@ -6,7 +6,7 @@ admin_account(관리자 로그인, T-03)는 인증 작업 때 추가한다.
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, CheckConstraint, DateTime, Integer, String, Text, Uuid, func, true
+from sqlalchemy import JSON, Boolean, CheckConstraint, DateTime, ForeignKey, Integer, String, Text, Uuid, func, true
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -31,11 +31,31 @@ class AgentUser(Timestamps, Base):
     agent_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     # 토큰 원문은 저장하지 않고 SHA-256 해시만 둔다. 발급·폐기는 routes.py의 /token 경로.
     token_hash: Mapped[str | None] = mapped_column(String(128))
+    # 만료 시각(UTC). 비어 있는 토큰은 만료된 것으로 본다 (게이트가 거절).
+    token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
 
     @property
     def has_token(self) -> bool:
         return self.token_hash is not None
+
+
+class EnrollmentCode(Base):
+    """등록 코드의 해시. 1회용이고 짧게 산다. 원문은 발급 응답(등록 문자열)에서만 보인다.
+
+    사용자는 등록 문자열을 에이전트에게 전하고, 에이전트가 게이트에 보내면 토큰이 발급된다.
+    token_days는 그때 발급할 토큰의 기간이다.
+    """
+    __tablename__ = 'enrollment_code'
+    __table_args__ = (CheckConstraint('token_days BETWEEN 1 AND 365', name='ck_enroll_token_days'),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(String(128), ForeignKey('agent_user.id', ondelete='CASCADE'),
+                                         nullable=False, index=True)
+    code_hash: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    token_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
 class Agent(Timestamps, Base):
