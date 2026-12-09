@@ -129,6 +129,21 @@ def test_policy_crud(seeded):
     assert c.get('/api/policies/not-a-uuid').status_code == 422
 
 
+def test_delete_server_removes_it_from_policies(seeded):
+    c = seeded
+    assert c.post('/api/servers', json={'id': 'biz-2', 'name': '둘째', 'database': 'mydb'}).status_code == 201
+    body = {'name': 'p', 'agent_ids': ['claude_code'], 'user_ids': ['user-a'], 'permission_level': 'READ_ONLY'}
+    shared = c.post('/api/policies', json={**body, 'server_ids': ['biz-pg', 'biz-2']}).json()
+    only = c.post('/api/policies', json={**body, 'server_ids': ['biz-pg']}).json()
+
+    assert c.delete('/api/servers/biz-pg').status_code == 204
+    assert c.get('/api/servers/biz-pg').status_code == 404
+    assert c.delete('/api/servers/biz-pg').status_code == 404
+    assert c.get(f"/api/policies/{shared['id']}").json()['server_ids'] == ['biz-2']
+    # 대상이 비어도 정책은 남는다 (아무 서버에도 맞지 않음)
+    assert c.get(f"/api/policies/{only['id']}").json()['server_ids'] == []
+
+
 def test_policy_scope_rules_and_lowercasing(seeded):
     c = seeded
     body = {'name': '범위', 'user_ids': ['user-a'], 'agent_ids': ['claude_code'], 'server_ids': ['biz-pg'],

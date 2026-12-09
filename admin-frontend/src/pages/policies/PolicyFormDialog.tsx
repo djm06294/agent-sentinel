@@ -182,10 +182,13 @@ export function PolicyFormDialog({ open, onOpenChange, policy, onSubmit, pending
   const scopeServerIds = watch('all_servers') ? servers.map((s) => s.id) : watch('server_ids')
   const objectLists = useServerObjectLists(scopeServerIds)
   const textOnly = objectLists.some((q) => q.error instanceof ApiError && q.error.code === 'objects_unavailable')
+  // 목록을 못 가져온 이유(서버가 보낸 메시지). 직접 입력으로 바뀐 까닭을 화면에 보여 준다
+  const objectError = objectLists
+    .map((q) => q.error)
+    .find((e): e is ApiError => e instanceof ApiError && e.code === 'objects_unavailable')
   const objects = objectLists.flatMap((q) => q.data ?? [])
   const schemaValues = watch('schemas')
   const allSchemas = watch('all_schemas')
-  const schemaOptions: MultiOption[] = [...new Set(objects.map((o) => o.schema))].map((s) => ({ value: s, label: s }))
   const tableOptions: MultiOption[] = [
     ...new Map(
       objects
@@ -335,10 +338,22 @@ export function PolicyFormDialog({ open, onOpenChange, policy, onSubmit, pending
           {targetField('에이전트', 'all_agents', 'agent_ids', agentOptions, '전체 에이전트')}
           {targetField('대상 서버', 'all_servers', 'server_ids', serverOptions, '전체 서버')}
 
-          {scopeField('스키마', 'all_schemas', 'schemas', schemaOptions, '전체 스키마', '예: public, sales')}
           {scopeField('테이블', 'all_tables', 'tables', tableOptions, '전체 테이블', '예: public.tasks, public.expenses')}
-          {!textOnly && scopeServerIds.length === 0 && (
-            <p className="text-muted-foreground -mt-3 text-xs">대상 서버를 고르면 스키마와 테이블 목록이 나옵니다.</p>
+          {policy && !policy.all_schemas && (
+            <p className="text-muted-foreground -mt-3 text-xs">
+              이 정책은 스키마 {policy.schema_names.join(', ')}로 제한되어 있습니다. 스키마 칸을 뺐어도 이 범위는 그대로 유지됩니다.
+            </p>
+          )}
+          {servers.length === 0 && (
+            <p className="text-muted-foreground -mt-3 text-xs">
+              등록된 대상 서버가 없습니다. 대상 서버 화면에서 먼저 등록하세요. 데이터베이스 이름은 업무 DB 이름과 같아야 합니다.
+            </p>
+          )}
+          {textOnly && objectError && (
+            <p className="text-deny -mt-3 text-xs">테이블 목록을 가져오지 못해 직접 입력으로 바뀌었습니다. {objectError.message}</p>
+          )}
+          {!textOnly && servers.length > 0 && scopeServerIds.length === 0 && (
+            <p className="text-muted-foreground -mt-3 text-xs">대상 서버를 고르면 테이블 목록이 나옵니다.</p>
           )}
 
           <div className="grid grid-cols-[9rem_1fr] items-start gap-3">

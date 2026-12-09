@@ -208,6 +208,9 @@ export function AgentsPage() {
 }
 
 export function ServersPage() {
+  const client = useQueryClient()
+  const policies = usePolicies().data ?? []
+  const policiesOf = (id: string) => policies.filter((p) => p.server_ids.includes(id))
   return (
     <ResourcePage<Server, ServerForm>
       title="대상 서버"
@@ -240,6 +243,28 @@ export function ServersPage() {
       ]}
       create={(v) => api.servers.create(v as unknown as ServerInput)}
       update={(id, v) => api.servers.update(id, v as Partial<ServerInput>)}
+      remove={{
+        run: async (s) => {
+          await api.servers.remove(s.id)
+          await client.invalidateQueries({ queryKey: keys.policies })
+        },
+        describe: (s) => {
+          const linked = policiesOf(s.id)
+          return (
+            <>
+              <p>
+                「{s.name}」(<span className="font-mono">{s.id}</span>) 대상 서버를 삭제합니다. 되돌릴 수 없으며, 이 DB로 오는
+                요청은 모두 막힙니다. 잠시 막으려면 삭제 대신 사용 스위치를 끄세요.
+              </p>
+              {linked.length > 0 && (
+                <p className="mt-2">
+                  이 서버를 고른 정책 {linked.length}개({linked.map((p) => p.name).join(', ')})에서도 빠집니다.
+                </p>
+              )}
+            </>
+          )
+        },
+      }}
     />
   )
 }

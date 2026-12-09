@@ -19,7 +19,9 @@ def test_database_mismatch_is_503(client, monkeypatch):
     from admin_api.config import Settings
     monkeypatch.setattr(routes, 'get_settings', lambda: Settings(business_db_url=SecretStr(
         'postgresql+psycopg://ro:x@business-db:5432/enterprise_db')))
-    assert client.get('/api/servers/biz-pg/objects').status_code == 503
+    r = client.get('/api/servers/biz-pg/objects')
+    assert r.status_code == 503
+    assert "'otherdb'" in r.json()['error']['message'] and "'enterprise_db'" in r.json()['error']['message']
 
 
 def test_lists_tables_when_database_matches(client, monkeypatch):
