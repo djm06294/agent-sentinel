@@ -201,6 +201,7 @@ export const api = {
   agents: resource<Agent, AgentInput>('/agents'),
   servers: {
     ...resource<Server, ServerInput>('/servers'),
+    remove: (id: string) => request<void>('DELETE', `/servers/${encodeURIComponent(id)}`),
     objects: (id: string) => request<ServerObject[]>('GET', `/servers/${encodeURIComponent(id)}/objects`),
   },
   departments: () => request<string[]>('GET', '/departments'),

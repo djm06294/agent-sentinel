@@ -198,20 +198,40 @@ def update_server(server_id: str, body: ServerUpdate, db: Session = DB):
     return crud.update(db, crud.get_or_404(db, TargetServer, server_id), body.changes())
 
 
+@router.delete('/servers/{server_id}', status_code=204, tags=['servers'])
+def delete_server(server_id: str, db: Session = DB):
+    """대상 서버를 지우고, 정책의 대상 서버 목록에서도 뺀다 (사용자 삭제와 같은 방식).
+    지운 뒤 이 DB로 오는 요청은 UNKNOWN_SERVER로 막힌다."""
+    server = crud.get_or_404(db, TargetServer, server_id)
+    for policy in db.scalars(select(AccessPolicy)):
+        if server_id in policy.server_ids:
+            policy.server_ids = [s for s in policy.server_ids if s != server_id]
+    db.delete(server)
+    db.commit()
+    return Response(status_code=204)
+
+
 @router.get('/servers/{server_id}/objects', tags=['servers'])
 def list_server_objects(server_id: str, db: Session = DB):
     """대상 DB의 테이블 목록 (정책 화면용, 명세 E-1). 읽기 전용 계정으로 읽는다.
 
-    업무 DB 설정이 없거나 이 서버의 DB 이름과 다르면 503이다. 화면은 직접 입력 방식으로 바뀐다.
+    업무 DB 설정이 없거나, 이 서버의 DB 이름과 다르거나, 연결에 실패하면 503이고 이유를 메시지에 담는다.
+    화면은 이 메시지를 보여 주고, 목록 대신 직접 입력 방식으로 바뀐다.
     """
     server = crud.get_or_404(db, TargetServer, server_id)
     url = get_settings().business_db_url
-    if url is None or business_database_name(url.get_secret_value()) != server.database:
-        raise ApiError(503, 'objects_unavailable', 'Table list is not available for this server')
+    if url is None:
+        raise ApiError(503, 'objects_unavailable',
+                       '업무 DB 연결 설정이 없어 테이블 목록을 가져올 수 없습니다. 관리자에게 문의하세요.')
+    business_db = business_database_name(url.get_secret_value())
+    if business_db != server.database:
+        raise ApiError(503, 'objects_unavailable',
+                       f"데이터베이스 이름이 다릅니다. 이 대상 서버는 '{server.database}', 업무 DB는 '{business_db}'입니다. "
+                       f"대상 서버의 데이터베이스 이름을 '{business_db}'로 고치세요.")
     try:
         return list_tables(url.get_secret_value())
     except SQLAlchemyError:
-        raise ApiError(503, 'objects_unavailable', 'Table list is not available for this server')
+        raise ApiError(503, 'objects_unavailable', '업무 DB에 연결하지 못해 테이블 목록을 가져올 수 없습니다.')
 
 
 # ── 접근 정책 (B-05) ──────────────────────────────────────
