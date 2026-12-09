@@ -20,6 +20,8 @@ export interface BehaviorEvent {
 }
 
 const MAX_INT = 2147483647;
+// behavior_logs.error_code 식별자 규칙 (행동 로그 명세와 같다)
+const DENIAL_REASON = /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/;
 const WRITES = new Set<SqlKind>(['insert', 'update', 'delete']);
 
 /**
@@ -222,6 +224,13 @@ export class BehaviorLogger {
         },
       }});
     } else if (this.pending.has(key) && !msg.method) {
+      // 접근 게이트가 차단한 호출: 사유 코드를 그대로 기록한다 (status=denied). 형식에 맞지 않으면 POLICY_DENY로 바꾼다.
+      const denial = msg.result?.isError === true ? msg.result._meta?.['agent-sentinel/denial'] : undefined;
+      if (denial !== undefined) {
+        const reason = typeof denial?.reason === 'string' && DENIAL_REASON.test(denial.reason) ? denial.reason : 'POLICY_DENY';
+        this.finish(key, reason, 'denied');
+        return;
+      }
       let error: string | null = null;
       if (msg.error) error = 'MCP_RPC_ERROR';
       else if (!msg.result || typeof msg.result !== 'object') error = 'MCP_INVALID_RESULT';

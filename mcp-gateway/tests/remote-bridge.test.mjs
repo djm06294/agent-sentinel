@@ -15,7 +15,7 @@ function startGate(received) {
     let body = '';
     req.on('data', (c) => (body += c));
     req.on('end', () => {
-      received.push({ auth: req.headers.authorization, session: req.headers['mcp-session-id'], body });
+      received.push({ auth: req.headers.authorization, session: req.headers['mcp-session-id'], agent: req.headers['x-agent-id'], body });
       if (req.headers.authorization !== `Bearer ${TOKEN}`) {
         res.writeHead(401, { 'content-type': 'application/json' });
         return res.end('{"error":"unauthorized"}');
@@ -125,4 +125,34 @@ test('설정이 없으면 시작하지 않는다', async () => {
   const [code] = await once(child, 'close');
   assert.equal(code, 1);
   assert.match(err, /GATEWAY_REMOTE_URL/);
+});
+
+const initialize = (clientName) => JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize',
+  params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: clientName, version: '1' } } });
+
+test('모든 요청에 에이전트 종류(x-agent-id)를 붙인다 (initialize의 clientInfo로 정한다)', async () => {
+  const received = [];
+  const server = startGate(received);
+  await once(server, 'listening');
+  const url = `http://127.0.0.1:${server.address().port}/mcp`;
+  try {
+    await runBridge(url, TOKEN, [initialize('claude-code'),
+      JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'execute_sql', arguments: { sql: 'SELECT 1' } } })]);
+    assert.deepEqual(received.map((r) => r.agent), ['claude_code', 'claude_code']);
+  } finally {
+    server.close();
+  }
+});
+
+test('모르는 클라이언트는 unknown_agent로 보낸다', async () => {
+  const received = [];
+  const server = startGate(received);
+  await once(server, 'listening');
+  const url = `http://127.0.0.1:${server.address().port}/mcp`;
+  try {
+    await runBridge(url, TOKEN, [initialize('some-unknown-client')]);
+    assert.deepEqual(received.map((r) => r.agent), ['unknown_agent']);
+  } finally {
+    server.close();
+  }
 });

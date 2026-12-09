@@ -47,7 +47,7 @@ const FIXED_KIND: Record<string, SqlKind> = {
   InsertStmt: 'insert',
   UpdateStmt: 'update',
   DeleteStmt: 'delete',
-  TruncateStmt: 'delete',
+  TruncateStmt: 'ddl', // 구조 변경(D-4): 서버 게이트와 같은 분류
   VariableShowStmt: 'read',
   GrantStmt: 'privilege',
   GrantRoleStmt: 'privilege',

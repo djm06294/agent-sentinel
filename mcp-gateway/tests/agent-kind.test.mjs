@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { AgentIdentity, UNKNOWN_AGENT, agentKindFromClientName } from '../dist/agent-kind.js';
-import { PolicyClient, PolicyGate } from '../dist/policy-gate.js';
 
 const init = (clientInfo) =>
   JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', clientInfo } });
@@ -52,31 +51,3 @@ test('GATEWAY_AGENT_ID로 고정하면 initialize를 무시한다', () => {
   assert.equal(agent.id, 'cursor');
 });
 
-test('setAgent 이후 정책 확인 요청에 바뀐 agent_id를 보낸다', async () => {
-  const received = [];
-  const server = createServer(async (req, res) => {
-    let text = '';
-    for await (const chunk of req) text += chunk;
-    received.push(JSON.parse(text));
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ decision: 'ALLOW', policy_id: null, reason: null }));
-  });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  try {
-    const url = `http://127.0.0.1:${server.address().port}/api/policy/check`;
-    const forwarded = [];
-    const gate = new PolicyGate(
-      new PolicyClient({ url }),
-      { user_id: 'local-user', agent_id: UNKNOWN_AGENT, session_id: 's1', database: 'mydb' },
-      { forward: (line) => forwarded.push(line), deny: () => assert.fail('차단되면 안 됨') },
-    );
-    gate.setAgent('claude_code');
-    gate.submit(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'execute_sql' } }));
-    await gate.drain();
-    assert.equal(received[0].agent_id, 'claude_code');
-    assert.equal(forwarded.length, 1);
-  } finally {
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
-  }
-});
