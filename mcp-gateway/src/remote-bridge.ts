@@ -104,7 +104,10 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', (line)
   queue = queue.then(() => send(line));
 });
 
-// 입력이 끝나면 밀린 요청을 모두 보낸 뒤 종료한다
+// 입력이 끝나면 밀린 요청을 모두 보낸 뒤 자연스럽게 끝낸다.
+// process.exit()를 부르면 Windows에서 종료 때 크래시(exit 3221226505)가 나므로 종료 코드만 정한다.
 process.stdin.on('end', () => {
-  void queue.then(() => process.exit(0));
+  void queue.then(() => {
+    process.exitCode = 0;
+  });
 });

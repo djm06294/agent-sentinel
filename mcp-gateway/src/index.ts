@@ -43,10 +43,17 @@ if (process.env.GATEWAY_PG_CONTAINER) {
 }
 logInfo(`session_id=${rawLogger.sessionId}, 로그 저장 위치: ${rawLogger.dir}`);
 
-// SQL 분석기(행동 로그의 SQL 종류·테이블)는 중계를 기다리게 하지 않도록 백그라운드로 불러온다.
-// 불러오기 전이나 실패하면 SQL 종류가 unknown으로 기록될 뿐 중계는 그대로다.
-void loadSqlParser().then((ok) => {
-  if (!ok) logInfo('SQL 분석기를 불러오지 못함: SQL 종류는 unknown으로 기록');
+// SQL 분석기(행동 로그의 SQL 종류·테이블)를 불러온다. 준비되기 전에 분석하면 첫 호출이 unknown으로 기록되므로,
+// 아래에서 Claude의 요청은 이 준비가 끝난 뒤에 중계한다. 오래 걸리면 기다리지 않고 unknown으로 기록한다.
+const SQL_PARSER_WAIT_MS = 10_000;
+const sqlParserReady = Promise.race([
+  loadSqlParser(),
+  new Promise<boolean>((resolve) => {
+    setTimeout(() => resolve(false), SQL_PARSER_WAIT_MS).unref();
+  }),
+]).then((ok) => {
+  if (!ok) logInfo('SQL 분석기를 불러오지 못했거나 늦음: SQL 종류는 unknown으로 기록');
+  return ok;
 });
 
 // Default identity is a local label, not an authenticated user identity.
@@ -152,9 +159,14 @@ function forward(direction: Direction, line: string): void {
   else child.stdin.write(line + '\n');
 }
 
-createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', (line) =>
-  forward('client_to_server', line),
-);
+// Claude의 요청은 받은 순서대로 한 줄씩 처리한다. 분석기가 준비된 뒤에 시작한다.
+let clientQueue: Promise<void> = sqlParserReady.then(() => undefined);
+function queueClientLine(line: string): void {
+  clientQueue = clientQueue
+    .then(() => forward('client_to_server', line))
+    .catch((err: unknown) => logInfo(`요청 처리 오류: ${(err as Error).message}`));
+}
+createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', queueClientLine);
 createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (line) =>
   forward('server_to_client', line),
 );
@@ -165,8 +177,10 @@ let endReason: EndReason = 'dbhub_exit';
 // 클라이언트가 연결을 끊으면 DBHub의 입력도 닫아 정상 종료를 유도한다
 process.stdin.on('end', () => {
   endReason = 'client_closed';
-  // 정책 확인 중인 요청까지 DBHub에 넘긴 뒤 입력을 닫는다
-  void (policyGate?.drain() ?? Promise.resolve()).then(() => child.stdin.end());
+  // 대기 중인 요청까지 DBHub에 넘기고, 정책 확인이 끝난 뒤 입력을 닫는다
+  void clientQueue
+    .then(() => policyGate?.drain() ?? Promise.resolve())
+    .then(() => child.stdin.end());
 });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
