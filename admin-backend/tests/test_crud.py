@@ -45,7 +45,7 @@ def test_user_has_no_email_and_department_is_fixed_list(client):
 def test_delete_user_removes_it_from_policies(seeded):
     c = seeded
     c.post('/api/agent-users', json={'id': 'user-b', 'name': 'b'})
-    body = {'name': 'p', 'agent_ids': ['claude_code'], 'server_ids': ['biz-pg'], 'effect': 'ALLOW'}
+    body = {'name': 'p', 'agent_ids': ['claude_code'], 'server_ids': ['biz-pg'], 'permission_level': 'READ_ONLY'}
     shared = c.post('/api/policies', json={**body, 'user_ids': ['user-a', 'user-b']}).json()
     only_a = c.post('/api/policies', json={**body, 'user_ids': ['user-a']}).json()
 
@@ -92,17 +92,21 @@ def test_server_crud_and_type_validation(client):
 def test_policy_crud(seeded):
     c = seeded
     body = {'name': '주영 업무DB 허용', 'user_ids': ['user-a'], 'agent_ids': ['claude_code'],
-            'server_ids': ['biz-pg'], 'effect': 'ALLOW'}
+            'server_ids': ['biz-pg'], 'permission_level': 'READ_ONLY'}
     r = c.post('/api/policies', json=body)
     assert r.status_code == 201
     policy = r.json()
     assert policy['priority'] == 100 and policy['all_users'] is False and policy['departments'] == []
+    assert policy['all_schemas'] is True and policy['all_tables'] is True and policy['table_names'] == []
+    assert policy['created_by'] is None
 
     assert c.post('/api/policies', json={**body, 'user_ids': ['ghost']}).status_code == 422
     assert c.post('/api/policies', json={**body, 'agent_ids': ['cursor']}).status_code == 422  # 등록 안 된 종류
     assert c.post('/api/policies', json={**body, 'server_ids': ['nope']}).status_code == 422
     assert c.post('/api/policies', json={**body, 'departments': ['없는팀']}).status_code == 422
-    assert c.post('/api/policies', json={**body, 'effect': 'allow'}).status_code == 422
+    assert c.post('/api/policies', json={**body, 'permission_level': 'allow'}).status_code == 422
+    # 예전 형식(effect)은 더 받지 않는다
+    assert c.post('/api/policies', json={**body, 'effect': 'ALLOW'}).status_code == 422
     # "전체"가 아니면 하나 이상 골라야 한다
     assert c.post('/api/policies', json={**body, 'user_ids': []}).status_code == 422
     assert c.post('/api/policies', json={**body, 'server_ids': []}).status_code == 422
@@ -112,8 +116,8 @@ def test_policy_crud(seeded):
     assert r.status_code == 201 and r.json()['agent_ids'] == []
     c.delete(f"/api/policies/{r.json()['id']}")
 
-    r = c.patch(f"/api/policies/{policy['id']}", json={'effect': 'DENY', 'priority': 10})
-    assert r.json()['effect'] == 'DENY' and r.json()['priority'] == 10
+    r = c.patch(f"/api/policies/{policy['id']}", json={'permission_level': 'NO_ACCESS', 'priority': 10})
+    assert r.json()['permission_level'] == 'NO_ACCESS' and r.json()['priority'] == 10
     assert c.patch(f"/api/policies/{policy['id']}", json={'user_ids': []}).status_code == 422
     r = c.patch(f"/api/policies/{policy['id']}", json={'all_users': True})
     assert r.json()['all_users'] is True and r.json()['user_ids'] == []
@@ -123,6 +127,38 @@ def test_policy_crud(seeded):
     assert c.delete(f"/api/policies/{policy['id']}").status_code == 204
     assert c.get(f"/api/policies/{policy['id']}").status_code == 404
     assert c.get('/api/policies/not-a-uuid').status_code == 422
+
+
+def test_policy_scope_rules_and_lowercasing(seeded):
+    c = seeded
+    body = {'name': '범위', 'user_ids': ['user-a'], 'agent_ids': ['claude_code'], 'server_ids': ['biz-pg'],
+            'permission_level': 'READ_WRITE'}
+    # 전체 스키마인데 전체 테이블도 아니면 테이블을 골라야 한다
+    assert c.post('/api/policies', json={**body, 'all_tables': False}).status_code == 422
+    # 스키마를 골랐는데 전체 스키마가 아니면 스키마를 하나 이상 골라야 한다
+    assert c.post('/api/policies', json={**body, 'all_schemas': False}).status_code == 422
+    # 테이블의 스키마가 고른 스키마 안에 없으면 422
+    assert c.post('/api/policies', json={**body, 'all_schemas': False, 'schema_names': ['sales'],
+                                         'all_tables': False, 'table_names': ['public.tasks']}).status_code == 422
+
+    r = c.post('/api/policies', json={**body, 'all_tables': False, 'table_names': ['Public.Tasks', 'public.tasks']})
+    assert r.status_code == 201
+    assert r.json()['table_names'] == ['public.tasks'] and r.json()['all_schemas'] is True
+    assert r.json()['schema_names'] == []
+
+    # 따옴표 대문자·형식 위반 이름
+    assert c.post('/api/policies', json={**body, 'all_tables': False, 'table_names': ['public.my-table']}
+                  ).status_code == 422
+
+
+def test_policy_records_admin_user_from_header(seeded):
+    c = seeded
+    body = {'name': '작성자', 'user_ids': ['user-a'], 'agent_ids': ['claude_code'], 'server_ids': ['biz-pg'],
+            'permission_level': 'READ_ONLY'}
+    r = c.post('/api/policies', json=body, headers={'X-Admin-User': 'admin'})
+    assert r.json()['created_by'] == 'admin' and r.json()['updated_by'] == 'admin'
+    r = c.patch(f"/api/policies/{r.json()['id']}", json={'priority': 5}, headers={'X-Admin-User': 'boss'})
+    assert r.json()['created_by'] == 'admin' and r.json()['updated_by'] == 'boss'
 
 
 def test_departments_are_fixed_list_plus_legacy_values(client, db_session):

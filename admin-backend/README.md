@@ -35,27 +35,34 @@ Swagger: http://localhost:8001/docs
 | 사용자 | `id`, `name`, `department`, `agent_ids`, `is_active`, `has_token` | `id`는 행동 로그의 `user_id`(Gateway `GATEWAY_USER_ID`). `department`는 정해진 목록(연구개발팀·생산관리팀·품질관리팀·구매팀·경영지원팀)에서 고른다. 삭제하면 정책의 `user_ids`에서도 빠진다. `agent_ids`는 이 사용자가 쓸 수 있는 에이전트 종류. 토큰 발급·폐기는 T-03 |
 | 에이전트 | `id`(`claude_code`·`cursor`·`codex` 중 하나), `name`, `is_active` | 사람별이 아닌 **종류** 단위. `id`는 행동 로그의 `agent_id`이며 Gateway가 MCP `clientInfo`로 알아냄 |
 | 대상 서버 | `id`, `name`, `db_type`(`POSTGRESQL` 등), `mcp_type`(`DBHUB`), `database` | 접속 주소·비밀번호는 Gateway 설정에 두고 여기서는 보관하지 않음. `database`로 Gateway 요청과 서버를 맞춤 |
-| 접근 정책 | `name`, `effect`, `priority`, `all_users`·`user_ids`·`departments`, `all_agents`·`agent_ids`, `all_servers`·`server_ids`, `is_active`, `description` | (사용자·부서) × 에이전트 × 대상 서버 → 허용/차단. `all_*`가 참이면 "전체"이고 목록은 비움. 전체가 아니면 하나 이상 골라야 함 |
+| 접근 정책 | `name`, `permission_level`, `priority`, `all_users`·`user_ids`·`departments`, `all_agents`·`agent_ids`, `all_servers`·`server_ids`, `all_schemas`·`schema_names`, `all_tables`·`table_names`, `is_active`, `description`, `created_by`·`updated_by` | (사용자·부서) × 에이전트 × 대상 서버 × 스키마·테이블 → 권한 수준. `permission_level`은 `NO_ACCESS`·`READ_ONLY`·`READ_WRITE`·`ADMIN`. `all_*`가 참이면 "전체"이고 목록은 비움. 테이블 이름은 `스키마.테이블` 소문자. `created_by`·`updated_by`는 `X-Admin-User` 헤더 값 |
 
-### 정책 판단 규칙
+### 정책 판단 규칙 (권한 고도화)
 
 1. 사용자·에이전트·대상 서버가 없거나 비활성이면 **DENY** (`UNKNOWN_*`, `*_INACTIVE`)
 2. 사용자의 `agent_ids`에 없는 에이전트로 오면 **DENY** (`AGENT_NOT_ASSIGNED`)
-3. 활성 정책 중 사용자(또는 그 부서)·에이전트·대상 서버가 모두 맞는 것만 봄 ("전체"는 항상 맞음)
-4. 그중 **`priority` 숫자가 가장 작은 정책**이 결과를 정함 (`POLICY_DENY` 또는 ALLOW). 같은 숫자에 허용·차단이 섞이면 **DENY**
-5. 맞는 정책이 없으면 **기본 DENY** (`NO_MATCHING_POLICY`)
+3. `action`이 `identity`(initialize 등 SQL 없는 요청)면 여기서 **ALLOW**
+4. `privilege`(GRANT 등)·`copy`(COPY)·`other`(SET 등)는 **DENY** `ACTION_NOT_ALLOWED`, 파싱 실패는 `SQL_UNPARSABLE`, DDL은 `DDL_DISABLED` (`ADMIN_POLICY_ALLOW_DDL=true`일 때만 다음 단계로)
+5. 테이블마다 덮는 정책(스키마·테이블 범위) 중 **`priority`가 가장 작은 것**이 결정 정책. 같은 숫자면 **낮은 수준**이 이김
+   - 결정 정책이 `NO_ACCESS`면 **DENY** `TABLE_NO_ACCESS`, 어떤 정책도 덮지 않으면 `TABLE_NOT_ALLOWED`
+   - 쿼리 종류가 요구하는 수준보다 낮으면 **DENY** `INSUFFICIENT_PERMISSION` (SELECT→`READ_ONLY`, INSERT·UPDATE·DELETE→`READ_WRITE`, DDL→`ADMIN`)
+   - 처음 막힌 테이블에서 멈추고, 그 테이블·정책·필요 수준·현재 수준을 돌려줌
+6. 테이블이 없는 읽기(`SELECT 1`, `search_objects`)는 정책 전체로 봄. 맞는 정책이 없으면 `NO_MATCHING_POLICY`
+7. 모두 통과하면 **ALLOW**. 쓰기가 있으면 `route=rw`, 아니면 `route=ro`
 
-지금은 서버 단위 전체 허용·차단만 판단합니다. 동작(조회/추가/수정/삭제)과 스키마·테이블 범위는 SQL 분석을 붙일 때 추가합니다.
+`sql` 필드를 보내면 서버가 직접 분석해서 `action`과 `tables`를 채웁니다 (관리자 웹 정책 시험용). 분석 규칙은 `admin_api/sql_analysis.py`에 있습니다.
 
 ```json
 // POST /api/policy/check
-{ "user_id": "local-user", "agent_id": "claude_code", "database": "mydb",
-  "session_id": "...", "tool_name": "execute_sql" }
-// 200
-{ "decision": "ALLOW", "policy_id": "6f1c2c1e-...", "reason": null }
+{ "user_id": "kim", "agent_id": "claude_code", "database": "enterprise_db",
+  "action": "identity", "tables": [], "sql": "UPDATE tasks SET status = 'done' WHERE task_id = 1" }
+// 200 (차단 예)
+{ "decision": "DENY", "reason": "INSUFFICIENT_PERMISSION", "table": "public.tasks",
+  "required_level": "READ_WRITE", "granted_level": "READ_ONLY", "policy_name": "연구개발팀 조회",
+  "message": "public.tasks 테이블에 UPDATE 권한이 없습니다. 현재 권한: READ_ONLY (정책 '연구개발팀 조회')", ... }
 ```
 
-`server_id`를 보내면 그 서버로, 없으면 `database` 이름이 같은 서버로 판단합니다.
+`server_id`를 보내면 그 서버로, 없으면 `database` 이름이 같은 서버로 판단합니다. `ADMIN_POLICY_ALLOW_DDL`은 DDL 판정을 켜는 설정이며 기본값은 `false`입니다.
 
 ## 실행
 

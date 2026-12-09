@@ -112,3 +112,24 @@ export function rowsSummary({ result_count, rows_affected }: LogMetadata): strin
   if (result_count != null) parts.push(`${result_count.toLocaleString('ko-KR')}행 받음`)
   return parts.join(' · ') || '—'
 }
+
+/** 차단 사유 코드의 한국어 설명 (명세 1-4). 행동 로그의 error_code에 마우스를 올리면 보인다 */
+export const DENIAL_LABEL: Record<string, string> = {
+  NO_MATCHING_POLICY: '이 DB에 적용되는 정책이 없음',
+  TABLE_NOT_ALLOWED: '이 테이블에 대한 정책이 없음',
+  TABLE_NO_ACCESS: '접근이 금지된 테이블',
+  INSUFFICIENT_PERMISSION: '권한 수준이 부족함',
+  ACTION_NOT_ALLOWED: '에이전트로 실행할 수 없는 작업',
+  DDL_DISABLED: '구조 변경은 아직 지원하지 않음',
+  SQL_UNPARSABLE: 'SQL을 분석할 수 없음',
+  TABLE_NAME_UNSUPPORTED: '지원하지 않는 테이블 이름',
+  UNKNOWN_TOOL: '허용되지 않은 도구',
+  UNKNOWN_USER: '등록되지 않은 사용자',
+  USER_INACTIVE: '비활성 사용자',
+  UNKNOWN_AGENT: '등록되지 않은 에이전트',
+  AGENT_INACTIVE: '비활성 에이전트',
+  AGENT_NOT_ASSIGNED: '사용자에게 연결되지 않은 에이전트',
+  UNKNOWN_SERVER: '대상 DB를 찾을 수 없음',
+  SERVER_INACTIVE: '비활성 대상 DB',
+  POLICY_DENY: '정책에 의해 차단됨',
+}

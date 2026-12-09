@@ -4,19 +4,24 @@ TODO(T-03 관리자 인증): B-01 로그인 이후 모든 관리 API에 관리�
 policy/check는 MCP 전용 토큰으로 보호한다. 지금은 127.0.0.1에만 노출해 로컬 개발용으로 쓴다.
 """
 import uuid
+from datetime import timedelta
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Header, Response
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from admin_api import crud, policy_engine, tokens
+from admin_api.config import get_settings
 from admin_api.db import get_db
 from admin_api.errors import ApiError
-from admin_api.models import AccessPolicy, Agent, AgentUser, TargetServer
-from admin_api.schemas import (DEPARTMENTS, POLICY_TARGET_FIELDS, AgentCreate, AgentRead, AgentUpdate, AgentUserCreate,
-                               AgentUserRead, AgentUserUpdate, PolicyCheckRequest, PolicyCheckResponse,
-                               PolicyCreate, PolicyRead, PolicyUpdate, ServerCreate, ServerRead, ServerUpdate,
-                               TokenIssued)
+from admin_api.models import AccessPolicy, Agent, AgentUser, EnrollmentCode, TargetServer
+from admin_api.objects import business_database_name, list_tables
+from admin_api.schemas import (POLICY_TARGET_FIELDS, AgentCreate, AgentRead, AgentUpdate, AgentUserCreate,
+                               AgentUserRead, AgentUserUpdate, EnrollmentIssued, PolicyCheckRequest,
+                               PolicyCheckResponse, PolicyCreate, PolicyRead, PolicyUpdate, ServerCreate,
+                               ServerRead, ServerUpdate, TokenExpiryUpdate, TokenIssued, TokenIssueRequest,
+                               TokenStatus)
 
 router = APIRouter(prefix='/api')
 DB = Depends(get_db)
@@ -60,24 +65,85 @@ def delete_user(user_id: str, db: Session = DB):
     return Response(status_code=204)
 
 
+def _token_status(user: AgentUser) -> TokenStatus:
+    if user.token_hash is None:
+        return TokenStatus(user_id=user.id, has_token=False, status='none', expires_at=None)
+    expired = tokens.is_expired(user.token_expires_at, tokens.utc_now())
+    return TokenStatus(user_id=user.id, has_token=True, status='expired' if expired else 'active',
+                       expires_at=user.token_expires_at)
+
+
+@router.get('/agent-users/{user_id}/token', response_model=TokenStatus, tags=['agent-users'])
+def get_token_status(user_id: str, db: Session = DB):
+    return _token_status(crud.get_or_404(db, AgentUser, user_id))
+
+
 @router.post('/agent-users/{user_id}/token', response_model=TokenIssued, status_code=201, tags=['agent-users'])
-def issue_token(user_id: str, db: Session = DB):
-    """토큰을 새로 발급한다. 기존 토큰은 즉시 무효가 된다. 원문은 이 응답에서 한 번만 보인다."""
+def issue_token(user_id: str, body: TokenIssueRequest | None = None, db: Session = DB):
+    """토큰을 새로 발급한다 (기간은 expires_in_days, 기본 90일). 기존 토큰은 즉시 무효가 된다.
+    원문은 이 응답에서 한 번만 보인다. 사용자에게는 등록 문자열(/enrollment)을 주는 것을 권장한다."""
     user = crud.get_or_404(db, AgentUser, user_id)
     if not user.is_active:
         raise ApiError(409, 'inactive_user', f'Inactive user cannot receive a token: {user_id}')
+    days = (body or TokenIssueRequest()).expires_in_days
     token = tokens.generate_token()
     user.token_hash = tokens.hash_token(token)
+    user.token_expires_at = tokens.utc_now() + timedelta(days=days)
     crud.save(db, user)
-    return TokenIssued(user_id=user_id, token=token)
+    return TokenIssued(user_id=user_id, token=token, expires_at=user.token_expires_at)
+
+
+@router.patch('/agent-users/{user_id}/token', response_model=TokenStatus, tags=['agent-users'])
+def update_token_expiry(user_id: str, body: TokenExpiryUpdate, db: Session = DB):
+    """토큰 값은 그대로 두고 만료 시각만 바꾼다. 지금 이후, 지금부터 최대 365일 안이어야 한다.
+    바로 무효로 하려면 DELETE로 폐기한다."""
+    user = crud.get_or_404(db, AgentUser, user_id)
+    if user.token_hash is None:
+        raise ApiError(409, 'no_token', f'User has no token to update: {user_id}')
+    now = tokens.utc_now()
+    expires_at = tokens.as_utc(body.expires_at)
+    if expires_at <= now:
+        raise ApiError(422, 'invalid_expiry', 'expires_at must be in the future (use DELETE to revoke)')
+    if expires_at > now + timedelta(days=tokens.TOKEN_DAYS_MAX):
+        raise ApiError(422, 'invalid_expiry', f'expires_at can be at most {tokens.TOKEN_DAYS_MAX} days ahead')
+    user.token_expires_at = expires_at
+    crud.save(db, user)
+    return _token_status(user)
 
 
 @router.delete('/agent-users/{user_id}/token', status_code=204, tags=['agent-users'])
 def revoke_token(user_id: str, db: Session = DB):
     user = crud.get_or_404(db, AgentUser, user_id)
     user.token_hash = None
+    user.token_expires_at = None
     crud.save(db, user)
     return Response(status_code=204)
+
+
+@router.post('/agent-users/{user_id}/enrollment', response_model=EnrollmentIssued, status_code=201,
+             tags=['agent-users'])
+def issue_enrollment(user_id: str, body: TokenIssueRequest | None = None, db: Session = DB):
+    """등록 문자열을 만든다. 사용자는 이 값을 에이전트에게 한 번만 전한다.
+    10분 안에 에이전트가 게이트에 보내야 하고, 한 번 쓰면 끝난다. 쓰면 토큰이 발급되고 기존 토큰은 무효가 된다.
+    이전에 만든 미사용 등록 문자열은 모두 무효가 된다."""
+    gate_url = get_settings().gate_public_url.rstrip('/')
+    if not gate_url:
+        raise ApiError(503, 'gate_url_not_configured', 'ADMIN_GATE_PUBLIC_URL is not set')
+    user = crud.get_or_404(db, AgentUser, user_id)
+    if not user.is_active:
+        raise ApiError(409, 'inactive_user', f'Inactive user cannot enroll: {user_id}')
+    days = (body or TokenIssueRequest()).expires_in_days
+    now = tokens.utc_now()
+    for old in db.scalars(select(EnrollmentCode).where(EnrollmentCode.user_id == user_id,
+                                                       EnrollmentCode.used_at.is_(None))):
+        old.used_at = now
+    code = tokens.generate_enroll_code()
+    row = EnrollmentCode(user_id=user_id, code_hash=tokens.hash_token(code), token_days=days,
+                         expires_at=now + tokens.ENROLL_CODE_TTL)
+    db.add(row)
+    crud.save(db, row)
+    return EnrollmentIssued(user_id=user_id, enrollment=tokens.encode_enrollment(gate_url, code),
+                            code_expires_at=row.expires_at, token_expires_in_days=days)
 
 
 @router.get('/departments', response_model=list[str], tags=['agent-users'])
@@ -128,6 +194,22 @@ def update_server(server_id: str, body: ServerUpdate, db: Session = DB):
     return crud.update(db, crud.get_or_404(db, TargetServer, server_id), body.changes())
 
 
+@router.get('/servers/{server_id}/objects', tags=['servers'])
+def list_server_objects(server_id: str, db: Session = DB):
+    """대상 DB의 테이블 목록 (정책 화면용, 명세 E-1). 읽기 전용 계정으로 읽는다.
+
+    업무 DB 설정이 없거나 이 서버의 DB 이름과 다르면 503이다. 화면은 직접 입력 방식으로 바뀐다.
+    """
+    server = crud.get_or_404(db, TargetServer, server_id)
+    url = get_settings().business_db_url
+    if url is None or business_database_name(url.get_secret_value()) != server.database:
+        raise ApiError(503, 'objects_unavailable', 'Table list is not available for this server')
+    try:
+        return list_tables(url.get_secret_value())
+    except SQLAlchemyError:
+        raise ApiError(503, 'objects_unavailable', 'Table list is not available for this server')
+
+
 # ── 접근 정책 (B-05) ──────────────────────────────────────
 @router.get('/policies', response_model=list[PolicyRead], tags=['policies'])
 def list_policies(db: Session = DB):
@@ -135,9 +217,12 @@ def list_policies(db: Session = DB):
 
 
 @router.post('/policies', response_model=PolicyRead, status_code=201, tags=['policies'])
-def create_policy(body: PolicyCreate, db: Session = DB):
+def create_policy(body: PolicyCreate, db: Session = DB,
+                  x_admin_user: str | None = Header(default=None, max_length=128)):
+    # 작성자는 Caddy가 넘기는 X-Admin-User 헤더 값이다 (관리자 로그인 T-03 전에는 비어 있을 수 있다)
     data = body.model_dump()
     data.update(crud.policy_targets(db, data))
+    data['created_by'] = data['updated_by'] = x_admin_user
     return crud.create(db, AccessPolicy(**data))
 
 
@@ -147,12 +232,14 @@ def get_policy(policy_id: uuid.UUID, db: Session = DB):
 
 
 @router.patch('/policies/{policy_id}', response_model=PolicyRead, tags=['policies'])
-def update_policy(policy_id: uuid.UUID, body: PolicyUpdate, db: Session = DB):
+def update_policy(policy_id: uuid.UUID, body: PolicyUpdate, db: Session = DB,
+                  x_admin_user: str | None = Header(default=None, max_length=128)):
     policy = crud.get_or_404(db, AccessPolicy, policy_id)
     changes = body.changes()
     if set(POLICY_TARGET_FIELDS) & changes.keys():
         merged = {f: changes.get(f, getattr(policy, f)) for f in POLICY_TARGET_FIELDS}
         changes.update(crud.policy_targets(db, merged))
+    changes['updated_by'] = x_admin_user
     return crud.update(db, policy, changes)
 
 

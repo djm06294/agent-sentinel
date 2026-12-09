@@ -134,3 +134,26 @@ test('SQL 종류·테이블·요청 크기·행 수를 남기고 SQL과 결과�
   const text = JSON.stringify(events);
   for (const hidden of ['secret', 'SELECT', 'DELETE', 'note']) assert(!text.includes(hidden), hidden);
 });
+
+test('접근 게이트 차단 표시(_meta)는 denied와 사유 코드로 기록한다 (형식이 틀리면 POLICY_DENY)', () => {
+  const events = [];
+  const logger = new BehaviorLogger('s', 'u', 'a', { enqueue: e => events.push(e), close: async () => {} }, () => {});
+  const denied = (id, reason) => ({ jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: '[Agent Sentinel 차단] …' }],
+    _meta: { 'agent-sentinel/denial': { reason } } } });
+  logger.observe('client_to_server', call(1, 'execute_sql', { sql: 'UPDATE tasks SET status = 1' }));
+  logger.observe('server_to_client', JSON.stringify(denied(1, 'INSUFFICIENT_PERMISSION')));
+  logger.observe('client_to_server', call(2, 'execute_sql', { sql: 'GRANT SELECT ON tasks TO x' }));
+  logger.observe('server_to_client', JSON.stringify(denied(2, 'bad reason with spaces')));
+  assert.deepEqual(events.map(e => [e.status, e.error_code]), [
+    ['denied', 'INSUFFICIENT_PERMISSION'],
+    ['denied', 'POLICY_DENY'],
+  ]);
+});
+
+test('차단 표시가 없는 도구 오류는 failure와 MCP_TOOL_ERROR로 기록한다', () => {
+  const events = [];
+  const logger = new BehaviorLogger('s', 'u', 'a', { enqueue: e => events.push(e), close: async () => {} }, () => {});
+  logger.observe('client_to_server', call(3, 'execute_sql', { sql: 'SELECT 1' }));
+  logger.observe('server_to_client', JSON.stringify({ jsonrpc: '2.0', id: 3, result: { isError: true, content: [] } }));
+  assert.deepEqual([events[0].status, events[0].error_code], ['failure', 'MCP_TOOL_ERROR']);
+});

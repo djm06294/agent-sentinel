@@ -20,6 +20,8 @@ export interface BehaviorEvent {
 }
 
 const MAX_INT = 2147483647;
+// behavior_logs.error_code 식별자 규칙 (행동 로그 명세와 같다)
+const DENIAL_REASON = /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/;
 const WRITES = new Set<SqlKind>(['insert', 'update', 'delete']);
 
 /**
@@ -44,6 +46,30 @@ export function countRows(statements: unknown, kinds?: SqlKind[]): Pick<EventMet
 export interface DeliveryOptions {
   url: string; dir: string; timeoutMs?: number; retryMs?: number;
   report?: (message: string) => void;
+  // 사용자 토큰 (Authorization: Bearer). 서버 접근 게이트로 보낼 때 지정한다. 원문은 기록하지 않는다.
+  token?: string;
+  // 보내기 전에 대상(주소·토큰)을 다시 정한다. 등록으로 토큰이 바뀌어도 재시작 없이 반영된다.
+  resolveTarget?: () => { url: string; token?: string };
+  // 401·403(토큰 없음·틀림·만료, 사용자 비활성) 뒤 다시 보내기까지 기다릴 시간
+  authRetryMs?: number;
+}
+
+// 토큰은 암호화된 연결에서만 보낸다. 같은 PC(loopback)의 개발용 로그 API만 예외다.
+function checkTokenTransport(url: URL, token: string | undefined): void {
+  if (token === undefined) return;
+  const loopback = url.hostname === '127.0.0.1' || url.hostname === 'localhost';
+  if (url.protocol !== 'https:' && !loopback) {
+    throw new Error('GATEWAY_LOG_TOKEN은 https 주소에서만 보냅니다 (loopback 개발 주소는 예외)');
+  }
+}
+
+function checkEndpoint(raw: string, token: string | undefined): URL {
+  const url = new URL(raw);
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+    throw new Error('GATEWAY_LOG_API_URL must be an HTTP(S) endpoint without credentials, query or fragment');
+  }
+  checkTokenTransport(url, token);
+  return url;
 }
 
 // Disk-backed at-least-once delivery. Retries reuse the same session/sequence/UUID.
@@ -55,11 +81,10 @@ export class EventOutbox {
   private deadline = Infinity;
   private timeout: number;
   private report: (message: string) => void;
+  private authBlockedUntil = 0;
+  private lastToken?: string;
   constructor(private options: DeliveryOptions) {
-    const url = new URL(options.url);
-    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
-      throw new Error('GATEWAY_LOG_API_URL must be an HTTP(S) endpoint without credentials, query or fragment');
-    }
+    checkEndpoint(options.url, options.token);
     mkdirSync(options.dir, { recursive: true });
     this.timeout = options.timeoutMs ?? 2000;
     this.report = options.report ?? (() => {});
@@ -84,6 +109,20 @@ export class EventOutbox {
     return this.running;
   }
   private async deliver(): Promise<void> {
+    const target = this.options.resolveTarget?.() ?? { url: this.options.url, token: this.options.token };
+    // 토큰이 바뀌었으면(등록 등) 막아 둔 시간을 풀고 바로 다시 보낸다
+    if (target.token !== this.lastToken) {
+      this.lastToken = target.token;
+      this.authBlockedUntil = 0;
+    }
+    if (Date.now() < this.authBlockedUntil) return;
+    let endpoint: URL;
+    try {
+      endpoint = checkEndpoint(target.url, target.token);
+    } catch (err) {
+      this.report(`log_target_invalid: ${(err as Error).message}`);
+      return;
+    }
     // Bound each pass so an unavailable API cannot monopolize a gateway process.
     const files = readdirSync(this.options.dir).filter(f => f.endsWith('.pending.json')).slice(0, 100);
     for (const name of files) {
@@ -92,8 +131,10 @@ export class EventOutbox {
       let payload: string;
       try { payload = readFileSync(path, 'utf8'); } catch { continue; }
       try {
-        const response = await fetch(this.options.url, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload,
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (target.token) headers.Authorization = `Bearer ${target.token}`;
+        const response = await fetch(endpoint.href, {
+          method: 'POST', headers, body: payload,
           signal: AbortSignal.timeout(Math.max(1, Math.min(this.timeout, this.deadline - Date.now()))),
         });
         const body = await response.json().catch(() => null) as any;
@@ -107,7 +148,12 @@ export class EventOutbox {
           }) + '\n');
           try { unlinkSync(path); } catch { /* another gateway may have delivered it */ }
           this.report(`log_delivery=${response.status} sequence=${event.sequence_no}`);
-        } else if ([400, 401, 403, 404, 405, 413, 422].includes(response.status)) {
+        } else if (response.status === 401 || response.status === 403) {
+          // 토큰이 없거나 틀리거나 만료됐거나 사용자가 비활성이다. 고치면 보낼 수 있으므로 대기 파일을 남기고 잠시 쉰다
+          this.authBlockedUntil = Date.now() + (this.options.authRetryMs ?? 60000);
+          this.report(`log_auth_failed=${response.status} reason=${typeof body?.reason === 'string' ? body.reason : 'unknown'}: pending events retained`);
+          break;
+        } else if ([400, 404, 405, 413, 422].includes(response.status)) {
           try { renameSync(path, path.replace('.pending.json', '.rejected.json')); } catch {}
           this.report(`log_rejected=${response.status}: retained for inspection`);
         } else {
@@ -178,6 +224,13 @@ export class BehaviorLogger {
         },
       }});
     } else if (this.pending.has(key) && !msg.method) {
+      // 접근 게이트가 차단한 호출: 사유 코드를 그대로 기록한다 (status=denied). 형식에 맞지 않으면 POLICY_DENY로 바꾼다.
+      const denial = msg.result?.isError === true ? msg.result._meta?.['agent-sentinel/denial'] : undefined;
+      if (denial !== undefined) {
+        const reason = typeof denial?.reason === 'string' && DENIAL_REASON.test(denial.reason) ? denial.reason : 'POLICY_DENY';
+        this.finish(key, reason, 'denied');
+        return;
+      }
       let error: string | null = null;
       if (msg.error) error = 'MCP_RPC_ERROR';
       else if (!msg.result || typeof msg.result !== 'object') error = 'MCP_INVALID_RESULT';

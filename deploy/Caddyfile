@@ -38,7 +38,10 @@
 		request_body {
 			max_size 4KB
 		}
-		reverse_proxy admin-api:8001
+		# 인증 없이 들어온 요청이 관리자 이름을 흉내 내지 못하게 지운다
+		reverse_proxy admin-api:8001 {
+			header_up -X-Admin-User
+		}
 	}
 	# 등록 화면의 "사용할 에이전트" 선택지
 	@agent_list {
@@ -46,7 +49,9 @@
 		path /api/agents
 	}
 	handle @agent_list {
-		reverse_proxy admin-api:8001
+		reverse_proxy admin-api:8001 {
+			header_up -X-Admin-User
+		}
 	}
 
 	# 나머지(관리자 콘솔·관리 API·로그 API)는 아이디·비밀번호로 막는다.
@@ -60,8 +65,11 @@
 		handle /api/v1/* {
 			reverse_proxy log-api:8000
 		}
+		# 관리자 이름은 기본 인증의 사용자 이름이다. 클라이언트가 보낸 같은 이름의 헤더는 덮어써진다 (정책 작성자 기록)
 		handle /api/* {
-			reverse_proxy admin-api:8001
+			reverse_proxy admin-api:8001 {
+				header_up X-Admin-User {http.auth.user.id}
+			}
 		}
 		handle {
 			root * /srv

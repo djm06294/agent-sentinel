@@ -5,13 +5,17 @@ import { agentSchema, serverSchema, userSchema } from '@/lib/schemas'
 
 const policy: PolicyForm = {
   name: ' 보안팀 업무 DB 허용 ',
-  effect: 'ALLOW',
+  permission_level: 'READ_ONLY',
   all_users: false,
   users: ['user:local-user', 'dept:보안팀'],
   all_agents: true,
   agent_ids: [],
   all_servers: false,
   server_ids: ['biz-pg'],
+  all_schemas: true,
+  schemas: [],
+  all_tables: true,
+  tables: [],
   priority: 100,
   is_active: true,
   description: '  ',
@@ -41,6 +45,32 @@ describe('정책 폼', () => {
     const result = policySchema.safeParse({ ...policy, users: [], all_agents: false, server_ids: [] })
     expect(result.success).toBe(false)
     expect(result.error?.issues.map((i) => i.path[0]).sort()).toEqual(['agent_ids', 'server_ids', 'users'])
+  })
+
+  it('권한 수준과 스키마·테이블 범위를 백엔드 이름으로 보낸다', () => {
+    const input = toPolicyInput(policySchema.parse({
+      ...policy, permission_level: 'READ_WRITE', all_schemas: false, schemas: ['public'],
+      all_tables: false, tables: ['public.tasks'],
+    }))
+    expect(input).toMatchObject({ permission_level: 'READ_WRITE', schema_names: ['public'], table_names: ['public.tasks'],
+      all_schemas: false, all_tables: false })
+    expect(input).not.toHaveProperty('schemas')
+    expect(input).not.toHaveProperty('tables')
+    expect(input).not.toHaveProperty('effect')
+  })
+
+  it('스키마·테이블 범위: 고르지 않으면 거부하고, 고른 스키마 밖의 테이블도 거부한다', () => {
+    expect(policySchema.safeParse({ ...policy, all_schemas: false, schemas: [] }).success).toBe(false)
+    expect(policySchema.safeParse({ ...policy, all_tables: false, tables: [] }).success).toBe(false)
+    const outside = policySchema.safeParse({ ...policy, all_schemas: false, schemas: ['public'],
+      all_tables: false, tables: ['sales.orders'] })
+    expect(outside.success).toBe(false)
+    expect(outside.error?.issues[0]?.path).toEqual(['tables'])
+  })
+
+  it('스키마·테이블 이름은 소문자 규칙을 따른다', () => {
+    expect(policySchema.safeParse({ ...policy, all_tables: false, tables: ['Public.Tasks'] }).success).toBe(false)
+    expect(policySchema.safeParse({ ...policy, all_tables: false, tables: ['public.tasks'] }).success).toBe(true)
   })
 
   it('우선순위 범위를 검사한다', () => {

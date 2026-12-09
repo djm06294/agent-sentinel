@@ -35,10 +35,10 @@ test('문장 종류 (명세 2절 표)', () => {
     update: ['UPDATE t SET a = 1', 'MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN UPDATE SET a = s.a'],
     delete: [
       'DELETE FROM t',
-      'TRUNCATE t',
       'MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN DELETE WHEN NOT MATCHED THEN INSERT VALUES (s.id)',
     ],
     ddl: [
+      'TRUNCATE t', // 구조 변경으로 분류 (D-4)
       'CREATE TABLE t (id int)',
       'ALTER TABLE t ADD COLUMN b int',
       'DROP TABLE t',

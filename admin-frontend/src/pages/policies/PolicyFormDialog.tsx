@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Controller, useForm, type Path } from 'react-hook-form'
 import { z } from 'zod'
 
@@ -19,8 +19,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import type { Policy, PolicyInput } from '@/lib/api'
-import { useAgents, useDepartments, useServers, useUsers } from '@/lib/queries'
+import { ApiError, PERMISSION_LEVELS, type Policy, type PolicyInput, type PermissionLevel } from '@/lib/api'
+import { useAgents, useDepartments, useServerObjectLists, useServers, useUsers } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
 // 사용자 칸은 사용자와 부서를 한 드롭다운에서 고르므로 값 앞에 구분자를 붙인다
@@ -29,16 +29,26 @@ const DEPT = 'dept:'
 
 const pick = (all: boolean, values: string[]) => all || values.length > 0
 
+// 백엔드 규칙과 맞춘다 (admin_api/schemas.py: 소문자, 따옴표 없이 쓸 수 있는 이름)
+const schemaName = z.string().regex(/^[a-z_][a-z0-9_$]{0,62}$/, '소문자 영문·숫자·_ $ 만 쓸 수 있습니다.')
+const tableName = z
+  .string()
+  .regex(/^[a-z_][a-z0-9_$]{0,62}\.[a-z_][a-z0-9_$]{0,62}$/, '스키마.테이블 형식의 소문자 이름이어야 합니다.')
+
 export const policySchema = z
   .object({
     name: z.string().trim().min(1, '정책 이름을 입력하세요.').max(100, '100자 이내로 입력하세요.'),
-    effect: z.enum(['ALLOW', 'DENY']),
+    permission_level: z.enum(['NO_ACCESS', 'READ_ONLY', 'READ_WRITE', 'ADMIN']),
     all_users: z.boolean(),
     users: z.array(z.string()),
     all_agents: z.boolean(),
     agent_ids: z.array(z.string()),
     all_servers: z.boolean(),
     server_ids: z.array(z.string()),
+    all_schemas: z.boolean(),
+    schemas: z.array(schemaName),
+    all_tables: z.boolean(),
+    tables: z.array(tableName),
     priority: z
       .number({ invalid_type_error: '숫자를 입력하세요.' })
       .int('정수를 입력하세요.')
@@ -50,6 +60,12 @@ export const policySchema = z
   .refine((v) => pick(v.all_users, v.users), { path: ['users'], message: '사용자·부서를 고르거나 전체를 선택하세요.' })
   .refine((v) => pick(v.all_agents, v.agent_ids), { path: ['agent_ids'], message: '에이전트를 고르거나 전체를 선택하세요.' })
   .refine((v) => pick(v.all_servers, v.server_ids), { path: ['server_ids'], message: '대상 서버를 고르거나 전체를 선택하세요.' })
+  .refine((v) => pick(v.all_schemas, v.schemas), { path: ['schemas'], message: '스키마를 고르거나 전체를 선택하세요.' })
+  .refine((v) => pick(v.all_tables, v.tables), { path: ['tables'], message: '테이블을 고르거나 전체를 선택하세요.' })
+  .refine((v) => v.all_schemas || v.all_tables || v.tables.every((t) => v.schemas.includes(t.split('.')[0])), {
+    path: ['tables'],
+    message: '고른 스키마 밖의 테이블이 있습니다. 스키마를 먼저 넓히세요.',
+  })
 
 export type PolicyForm = z.infer<typeof policySchema>
 
@@ -57,27 +73,40 @@ const only = (values: string[], prefix: string) =>
   values.filter((v) => v.startsWith(prefix)).map((v) => v.slice(prefix.length))
 
 export function toPolicyInput(form: PolicyForm): PolicyInput {
-  const { users, ...rest } = form
+  // 화면 전용 칸(users, schemas, tables)은 보내지 않는다. 백엔드는 모르는 필드를 거절한다
   return {
-    ...rest,
     name: form.name.trim(),
-    user_ids: form.all_users ? [] : only(users, USER),
-    departments: form.all_users ? [] : only(users, DEPT),
+    permission_level: form.permission_level,
+    priority: form.priority,
+    is_active: form.is_active,
+    all_users: form.all_users,
+    user_ids: form.all_users ? [] : only(form.users, USER),
+    departments: form.all_users ? [] : only(form.users, DEPT),
+    all_agents: form.all_agents,
     agent_ids: form.all_agents ? [] : form.agent_ids,
+    all_servers: form.all_servers,
     server_ids: form.all_servers ? [] : form.server_ids,
+    all_schemas: form.all_schemas,
+    schema_names: form.all_schemas ? [] : form.schemas,
+    all_tables: form.all_tables,
+    table_names: form.all_tables ? [] : form.tables,
     description: form.description.trim() || null,
   }
 }
 
 const emptyForm: PolicyForm = {
   name: '',
-  effect: 'ALLOW',
+  permission_level: 'READ_ONLY',
   all_users: false,
   users: [],
   all_agents: false,
   agent_ids: [],
   all_servers: false,
   server_ids: [],
+  all_schemas: true,
+  schemas: [],
+  all_tables: true,
+  tables: [],
   priority: 100,
   is_active: true,
   description: '',
@@ -86,13 +115,17 @@ const emptyForm: PolicyForm = {
 function fromPolicy(policy: Policy): PolicyForm {
   return {
     name: policy.name,
-    effect: policy.effect,
+    permission_level: policy.permission_level,
     all_users: policy.all_users,
     users: [...policy.user_ids.map((id) => USER + id), ...policy.departments.map((d) => DEPT + d)],
     all_agents: policy.all_agents,
     agent_ids: policy.agent_ids,
     all_servers: policy.all_servers,
     server_ids: policy.server_ids,
+    all_schemas: policy.all_schemas,
+    schemas: policy.schema_names,
+    all_tables: policy.all_tables,
+    tables: policy.table_names,
     priority: policy.priority,
     is_active: policy.is_active,
     description: policy.description ?? '',
@@ -109,6 +142,29 @@ interface Props {
   pending: boolean
 }
 
+/** 쉼표로 구분해 직접 입력하는 목록 (테이블 목록을 불러올 수 없을 때) */
+function TextListInput({ id, value, onChange, placeholder, invalid }: {
+  id: string
+  value: string[]
+  onChange: (values: string[]) => void
+  placeholder: string
+  invalid: boolean
+}) {
+  const [text, setText] = useState(() => value.join(', '))
+  return (
+    <Input
+      id={id}
+      aria-invalid={invalid}
+      placeholder={placeholder}
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value)
+        onChange(e.target.value.split(',').map((v) => v.trim().toLowerCase()).filter(Boolean))
+      }}
+    />
+  )
+}
+
 export function PolicyFormDialog({ open, onOpenChange, policy, initial, onSubmit, pending }: Props) {
   const users = useUsers().data ?? []
   const departments = useDepartments().data ?? []
@@ -123,6 +179,22 @@ export function PolicyFormDialog({ open, onOpenChange, policy, initial, onSubmit
   useEffect(() => {
     if (open) reset(policy ? fromPolicy(policy) : { ...emptyForm, ...initial })
   }, [open, policy, initial, reset])
+
+  // 스키마·테이블 목록은 고른 대상 서버(또는 전체 서버)에서 가져온다
+  const scopeServerIds = watch('all_servers') ? servers.map((s) => s.id) : watch('server_ids')
+  const objectLists = useServerObjectLists(scopeServerIds)
+  const textOnly = objectLists.some((q) => q.error instanceof ApiError && q.error.code === 'objects_unavailable')
+  const objects = objectLists.flatMap((q) => q.data ?? [])
+  const schemaValues = watch('schemas')
+  const allSchemas = watch('all_schemas')
+  const schemaOptions: MultiOption[] = [...new Set(objects.map((o) => o.schema))].map((s) => ({ value: s, label: s }))
+  const tableOptions: MultiOption[] = [
+    ...new Map(
+      objects
+        .filter((o) => allSchemas || schemaValues.includes(o.schema))
+        .map((o): [string, MultiOption] => [`${o.schema}.${o.table}`, { value: `${o.schema}.${o.table}`, label: `${o.schema}.${o.table}` }]),
+    ).values(),
+  ]
 
   const userOptions: MultiOption[] = [
     ...users.map((u) => ({ value: USER + u.id, label: u.name, hint: u.id, group: '사용자', inactive: !u.is_active })),
@@ -149,7 +221,7 @@ export function PolicyFormDialog({ open, onOpenChange, policy, initial, onSubmit
   const targetField = (
     label: string,
     allField: Path<PolicyForm>,
-    listField: 'users' | 'agent_ids' | 'server_ids',
+    listField: 'users' | 'agent_ids' | 'server_ids' | 'schemas' | 'tables',
     options: MultiOption[],
     allLabel: string,
   ) => (
@@ -175,59 +247,101 @@ export function PolicyFormDialog({ open, onOpenChange, policy, initial, onSubmit
     </div>
   )
 
+  // 스키마·테이블 칸. 목록을 불러오지 못하면 쉼표로 직접 입력하게 바꾼다
+  const scopeField = (
+    label: string,
+    allField: 'all_schemas' | 'all_tables',
+    listField: 'schemas' | 'tables',
+    options: MultiOption[],
+    allLabel: string,
+    placeholder: string,
+  ) => (
+    <div className="grid gap-1.5">
+      <Label htmlFor={listField}>{label}</Label>
+      {textOnly ? (
+        <Controller
+          control={control}
+          name={listField}
+          render={({ field }) => (
+            <div className="grid gap-2">
+              <TextListInput id={listField} value={field.value} onChange={field.onChange} placeholder={placeholder}
+                invalid={!!errors[listField]} />
+              <label className="flex items-center gap-2 text-xs">
+                <Switch checked={watch(allField)} onCheckedChange={(checked) => setValue(allField, checked, { shouldValidate: formState.isSubmitted })} />
+                {allLabel}
+              </label>
+            </div>
+          )}
+        />
+      ) : (
+        targetField(label, allField, listField, options, allLabel)
+      )}
+      <FieldError message={errors[listField]?.message} />
+    </div>
+  )
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-xl" {...guard.contentProps}>
         <DialogHeader>
           <DialogTitle>{policy ? '접근 정책 수정' : '새 접근 정책'}</DialogTitle>
-          <DialogDescription>누가 어떤 에이전트로 어떤 대상 서버에 접근할 수 있는지 정합니다.</DialogDescription>
+          <DialogDescription>누가 어떤 에이전트로 어떤 대상 서버의 어떤 테이블에 어느 수준까지 접근할 수 있는지 정합니다.</DialogDescription>
         </DialogHeader>
 
         <form id="policy-form" onSubmit={submit} className="grid gap-5" noValidate>
           <div className="grid gap-1.5">
             <Label htmlFor="name">정책 이름</Label>
-            <Input id="name" placeholder="예: 보안팀 업무 DB 허용" {...register('name')} />
+            <Input id="name" placeholder="예: 연구개발팀 작업 테이블 조회" {...register('name')} />
             <FieldError message={errors.name?.message} />
           </div>
 
           <div className="grid gap-1.5">
-            <Label>결과</Label>
+            <Label>권한 수준</Label>
             <Controller
               control={control}
-              name="effect"
+              name="permission_level"
               render={({ field }) => (
                 <div className="grid grid-cols-2 gap-2" role="radiogroup">
-                  {(['ALLOW', 'DENY'] as const).map((value) => (
-                    <button
-                      key={value}
-                      type="button"
-                      role="radio"
-                      aria-checked={field.value === value}
-                      onClick={() => field.onChange(value)}
-                      className={cn(
-                        'rounded-md border px-3 py-2 text-sm font-medium transition-colors',
-                        field.value === value
-                          ? value === 'ALLOW'
-                            ? 'border-allow bg-allow/10 text-allow'
-                            : 'border-deny bg-deny/10 text-deny'
-                          : 'text-muted-foreground hover:bg-muted',
-                      )}
-                    >
-                      {value === 'ALLOW' ? '허용 (ALLOW)' : '차단 (DENY)'}
-                    </button>
-                  ))}
+                  {PERMISSION_LEVELS.map((level) => {
+                    const selected = field.value === level.value
+                    const tone = {
+                      deny: 'border-deny bg-deny/10 text-deny',
+                      neutral: 'border-foreground/40 bg-muted text-foreground',
+                      write: 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300',
+                      admin: 'border-violet-500 bg-violet-500/10 text-violet-700 dark:text-violet-300',
+                    }[level.tone]
+                    return (
+                      <button
+                        key={level.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => field.onChange(level.value as PermissionLevel)}
+                        className={cn(
+                          'grid gap-0.5 rounded-md border px-3 py-2 text-left transition-colors',
+                          selected ? tone : 'text-muted-foreground hover:bg-muted',
+                        )}
+                      >
+                        <span className="text-sm font-medium">{level.label} <span className="font-mono text-[11px] opacity-70">{level.value}</span></span>
+                        <span className="text-xs leading-snug opacity-80">{level.description}</span>
+                      </button>
+                    )
+                  })}
                 </div>
               )}
             />
+            <p className="text-muted-foreground text-xs">권한 변경(GRANT 등)과 COPY는 어떤 수준에서도 차단됩니다.</p>
           </div>
 
           {targetField('사용자 · 부서', 'all_users', 'users', userOptions, '전체 사용자')}
           {targetField('에이전트', 'all_agents', 'agent_ids', agentOptions, '전체 에이전트')}
           {targetField('대상 서버', 'all_servers', 'server_ids', serverOptions, '전체 서버')}
-          {/* TODO(권한 고도화): 동작(조회/추가/수정/삭제)과 스키마·테이블 범위는 SQL 분석을 붙일 때 추가 */}
-          <p className="text-muted-foreground -mt-2 text-xs">
-            지금은 서버 단위 전체 허용·차단만 지원합니다. 동작·테이블 단위는 준비 중입니다.
-          </p>
+
+          {scopeField('스키마', 'all_schemas', 'schemas', schemaOptions, '전체 스키마', '예: public, sales')}
+          {scopeField('테이블', 'all_tables', 'tables', tableOptions, '전체 테이블', '예: public.tasks, public.expenses')}
+          {!textOnly && scopeServerIds.length === 0 && (
+            <p className="text-muted-foreground -mt-3 text-xs">대상 서버를 고르면 스키마와 테이블 목록이 나옵니다.</p>
+          )}
 
           <div className="grid grid-cols-[9rem_1fr] items-start gap-3">
             <div className="grid gap-1.5">
@@ -236,7 +350,7 @@ export function PolicyFormDialog({ open, onOpenChange, policy, initial, onSubmit
               <FieldError message={errors.priority?.message} />
             </div>
             <p className="text-muted-foreground pt-7 text-xs leading-relaxed">
-              여러 정책이 겹치면 숫자가 가장 작은 정책의 결과를 따릅니다. 같은 숫자에 허용과 차단이 함께 있으면 차단합니다.
+              여러 정책이 겹치면 숫자가 가장 작은 정책이 정합니다. 같은 숫자면 낮은 권한 수준이 이깁니다.
             </p>
           </div>
 

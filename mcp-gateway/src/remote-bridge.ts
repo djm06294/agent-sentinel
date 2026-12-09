@@ -4,18 +4,28 @@
 //
 // 환경변수
 // - GATEWAY_REMOTE_URL: 접근 게이트 주소 (예: https://<서버>/gate/mcp)
-// - GATEWAY_REMOTE_TOKEN: 사용자 토큰 (관리자 콘솔에서 발급, Authorization: Bearer로 보낸다)
+// - GATEWAY_REMOTE_TOKEN: 사용자 토큰 (없으면 등록된 토큰 파일을 쓴다). Authorization: Bearer로 보낸다.
+//   토큰은 보낼 때마다 정하므로, 등록으로 바뀌어도 재시작 없이 반영된다.
 //
 // stdout은 MCP 응답 전용이므로 중계기 자체 출력은 stderr로만 보낸다.
 // 요청은 한 번에 하나씩 보낸다. 첫 응답의 Mcp-Session-Id를 이후 요청에 붙이기 위해서다.
 
 import { createInterface } from 'node:readline';
 
+import { AgentIdentity } from './agent-kind.js';
+import { readStoredToken, tokenFilePath } from './token-store.js';
+
 const url = process.env.GATEWAY_REMOTE_URL;
-const token = process.env.GATEWAY_REMOTE_TOKEN;
-if (!url || !token) {
-  process.stderr.write('[remote-bridge] GATEWAY_REMOTE_URL과 GATEWAY_REMOTE_TOKEN이 필요합니다\n');
+const storePath = tokenFilePath();
+// 에이전트 종류는 initialize의 clientInfo로 알아낸다 (GATEWAY_AGENT_ID가 있으면 그 값). 게이트가 X-Agent-Id로 읽는다.
+const agent = new AgentIdentity(process.env.GATEWAY_AGENT_ID || undefined);
+if (!url) {
+  process.stderr.write('[remote-bridge] GATEWAY_REMOTE_URL이 필요합니다\n');
   process.exit(1);
+}
+
+function currentToken(): string | undefined {
+  return process.env.GATEWAY_REMOTE_TOKEN || readStoredToken(storePath)?.token;
 }
 
 let sessionId: string | undefined;
@@ -55,8 +65,10 @@ async function send(line: string): Promise<void> {
   const headers: Record<string, string> = {
     'content-type': 'application/json',
     accept: 'application/json, text/event-stream',
-    authorization: `Bearer ${token}`,
   };
+  const token = currentToken();
+  if (token) headers.authorization = `Bearer ${token}`;
+  headers['x-agent-id'] = agent.id;
   if (sessionId) headers['mcp-session-id'] = sessionId;
 
   let response: Response;
@@ -93,10 +105,15 @@ async function send(line: string): Promise<void> {
 
 createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', (line) => {
   if (!line.trim()) return;
+  // 이 줄(initialize 포함)을 보내기 전에 에이전트 종류를 정한다
+  agent.observe(line);
   queue = queue.then(() => send(line));
 });
 
-// 입력이 끝나면 밀린 요청을 모두 보낸 뒤 종료한다
+// 입력이 끝나면 밀린 요청을 모두 보낸 뒤 자연스럽게 끝낸다.
+// process.exit()를 부르면 Windows에서 종료 때 크래시(exit 3221226505)가 나므로 종료 코드만 정한다.
 process.stdin.on('end', () => {
-  void queue.then(() => process.exit(0));
+  void queue.then(() => {
+    process.exitCode = 0;
+  });
 });
