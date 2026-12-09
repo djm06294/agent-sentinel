@@ -5,4 +5,6 @@ RUN npm install -g @bytebase/dbhub@1.5.0 && npm cache clean --force
 COPY dbhub-entrypoint.sh /usr/local/bin/dbhub-entrypoint.sh
 USER node
 EXPOSE 8080
-CMD ["/usr/local/bin/dbhub-entrypoint.sh"]
+# sh를 명시한다. node 이미지의 엔트리포인트는 실행 비트가 없는 파일을 node로 실행해 버린다
+# (git에서 이 파일은 644로 관리되어 서버 체크아웃에도 실행 비트가 없다)
+CMD ["sh", "/usr/local/bin/dbhub-entrypoint.sh"]
