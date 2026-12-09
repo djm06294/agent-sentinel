@@ -3,7 +3,9 @@ import uuid
 from datetime import datetime
 from typing import Annotated, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+from admin_api.tokens import TOKEN_DAYS_DEFAULT, TOKEN_DAYS_MAX
 
 # 행동 로그 API(app/schemas/log.py)와 같은 식별자 규칙
 Identifier = Annotated[str, StringConstraints(min_length=1, max_length=128,
@@ -72,13 +74,42 @@ class AgentUserRead(Output):
     agent_ids: list[str]
     is_active: bool
     has_token: bool
+    token_expires_at: datetime | None = None
 
 
-# ── 에이전트 종류 (B-03) ──────────────────────────────────
+# ── 사용자 토큰·등록 코드 (B-06) ──────────────────────────
+class TokenIssueRequest(Input):
+    expires_in_days: int = Field(default=TOKEN_DAYS_DEFAULT, ge=1, le=TOKEN_DAYS_MAX)
+
+
+class TokenExpiryUpdate(Input):
+    """토큰 값은 그대로 두고 만료 시각만 바꾼다. 지금보다 뒤여야 한다."""
+    expires_at: AwareDatetime
+
+
 class TokenIssued(BaseModel):
     """발급 응답. token 원문은 이 응답에서만 보인다 (DB에는 해시만 저장)."""
     user_id: str
     token: str
+    expires_at: datetime
+
+
+class TokenStatus(BaseModel):
+    user_id: str
+    has_token: bool
+    status: Literal['none', 'active', 'expired']
+    expires_at: datetime | None
+
+
+class EnrollmentIssued(BaseModel):
+    """등록 문자열. 이 응답에서만 보인다. 코드는 10분 안에 한 번만 쓸 수 있다."""
+    user_id: str
+    enrollment: str
+    code_expires_at: datetime
+    token_expires_in_days: int
+
+
+# ── 에이전트 종류 (B-03) ──────────────────────────────────
 
 
 class AgentCreate(Input):

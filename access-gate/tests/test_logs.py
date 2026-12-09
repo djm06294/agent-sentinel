@@ -1,6 +1,8 @@
 """POST /logs: 사용자 토큰으로 확인한 뒤 행동 로그를 log-api로 넘긴다 (정책 판단은 하지 않는다)."""
 import json
 
+from datetime import timedelta
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -29,7 +31,8 @@ def seed(engine, *, token, user_active=True):
     with Session(engine) as db:
         db.add(Agent(id='claude_code', name='Claude Code'))
         db.add(AgentUser(id='user-a', name='김주영', agent_ids=['claude_code'],
-                         token_hash=tokens.hash_token(token), is_active=user_active))
+                         token_hash=tokens.hash_token(token),
+                         token_expires_at=tokens.utc_now() + timedelta(days=30), is_active=user_active))
         db.commit()
 
 

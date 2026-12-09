@@ -4,18 +4,25 @@
 //
 // 환경변수
 // - GATEWAY_REMOTE_URL: 접근 게이트 주소 (예: https://<서버>/gate/mcp)
-// - GATEWAY_REMOTE_TOKEN: 사용자 토큰 (관리자 콘솔에서 발급, Authorization: Bearer로 보낸다)
+// - GATEWAY_REMOTE_TOKEN: 사용자 토큰 (없으면 등록된 토큰 파일을 쓴다). Authorization: Bearer로 보낸다.
+//   토큰은 보낼 때마다 정하므로, 등록으로 바뀌어도 재시작 없이 반영된다.
 //
 // stdout은 MCP 응답 전용이므로 중계기 자체 출력은 stderr로만 보낸다.
 // 요청은 한 번에 하나씩 보낸다. 첫 응답의 Mcp-Session-Id를 이후 요청에 붙이기 위해서다.
 
 import { createInterface } from 'node:readline';
 
+import { readStoredToken, tokenFilePath } from './token-store.js';
+
 const url = process.env.GATEWAY_REMOTE_URL;
-const token = process.env.GATEWAY_REMOTE_TOKEN;
-if (!url || !token) {
-  process.stderr.write('[remote-bridge] GATEWAY_REMOTE_URL과 GATEWAY_REMOTE_TOKEN이 필요합니다\n');
+const storePath = tokenFilePath();
+if (!url) {
+  process.stderr.write('[remote-bridge] GATEWAY_REMOTE_URL이 필요합니다\n');
   process.exit(1);
+}
+
+function currentToken(): string | undefined {
+  return process.env.GATEWAY_REMOTE_TOKEN || readStoredToken(storePath)?.token;
 }
 
 let sessionId: string | undefined;
@@ -55,8 +62,9 @@ async function send(line: string): Promise<void> {
   const headers: Record<string, string> = {
     'content-type': 'application/json',
     accept: 'application/json, text/event-stream',
-    authorization: `Bearer ${token}`,
   };
+  const token = currentToken();
+  if (token) headers.authorization = `Bearer ${token}`;
   if (sessionId) headers['mcp-session-id'] = sessionId;
 
   let response: Response;

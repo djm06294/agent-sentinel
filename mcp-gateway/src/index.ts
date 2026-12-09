@@ -13,8 +13,10 @@ import { RawLogger, type Direction, type EndReason } from './raw-logger.js';
 
 import { AgentIdentity } from './agent-kind.js';
 import { BehaviorLogger, EventOutbox } from './behavior-logger.js';
+import { localToolCall, type LocalCall, runLocalTool, toolsListKey, withLocalTools } from './local-tools.js';
 import { databaseFromDbhubArgs, deniedResponse, PolicyClient, PolicyGate } from './policy-gate.js';
 import { loadSqlParser } from './sql-summary.js';
+import { logTarget, tokenFilePath } from './token-store.js';
 
 const require = createRequire(import.meta.url);
 
@@ -55,15 +57,20 @@ const agent = new AgentIdentity(process.env.GATEWAY_AGENT_ID || undefined, (id, 
   policyGate?.setAgent(id);
   logInfo(`에이전트 인식: ${JSON.stringify(clientName)} → ${id}`);
 });
+// 사용자 토큰 파일 (등록 문자열로 받은 토큰). 로그 주소와 토큰은 보낼 때마다 다시 정하므로 재등록이 재시작 없이 반영된다.
+const storePath = tokenFilePath();
+const outboxDir = process.env.GATEWAY_OUTBOX_DIR ?? join(logDir, 'behavior-outbox');
+const initialTarget = logTarget(process.env, storePath);
 const behaviorLogger = process.env.GATEWAY_LOG_ENABLED === 'false' ? undefined : new BehaviorLogger(
   rawLogger.sessionId,
   userId,
   agent.id,
   new EventOutbox({
-    url: process.env.GATEWAY_LOG_API_URL ?? 'http://127.0.0.1:8000/api/v1/logs',
-    dir: process.env.GATEWAY_OUTBOX_DIR ?? join(logDir, 'behavior-outbox'),
-    // 서버 접근 게이트로 보낼 때는 사용자 토큰을 붙인다. 지정하지 않으면 토큰 없이 보낸다 (로컬 로그 API)
-    token: process.env.GATEWAY_LOG_TOKEN || process.env.GATEWAY_REMOTE_TOKEN || undefined,
+    url: initialTarget.url,
+    dir: outboxDir,
+    // 서버 접근 게이트로 보낼 때는 사용자 토큰을 붙인다. 토큰이 없으면 토큰 없이 보낸다 (로컬 로그 API)
+    token: initialTarget.token,
+    resolveTarget: () => logTarget(process.env, storePath),
     report: logInfo,
   }),
   logInfo,
@@ -111,10 +118,34 @@ logInfo(policyGate
   ? `정책 확인 켜짐: ${policyUrl} (user=${userId}, agent=${process.env.GATEWAY_AGENT_ID || 'initialize에서 인식'}, database=${database})`
   : '정책 확인 꺼짐: GATEWAY_POLICY_API_URL 미지정 (모든 요청 전달)');
 
+// tools/list 요청 id를 기억해 두었다가 응답에 로컬 도구(토큰 상태·등록)를 덧붙인다
+const toolsListRequests = new Set<string>();
+
+// 로컬 도구는 DBHub로 보내지 않고 여기서 답한다. DB 행동 로그에도 남기지 않는다.
+// 한 번에 하나씩 처리한다: 등록이 끝난 뒤의 상태 확인이 새 토큰을 보도록.
+let localToolQueue: Promise<void> = Promise.resolve();
+async function answerLocalTool(call: LocalCall): Promise<void> {
+  const result = await runLocalTool(call, { env: process.env, storePath, outboxDir, fetch });
+  const response = { jsonrpc: '2.0', id: call.id, result: { content: [{ type: 'text', text: result.text }], isError: result.isError } };
+  process.stdout.write(JSON.stringify(response) + '\n');
+}
+
 // MCP stdio 전송은 메시지 1개 = JSON 1줄이므로 줄 단위로 중계한다
 function forward(direction: Direction, line: string): void {
-  if (direction === 'client_to_server') agent.observe(line);
-  rawLogger.message(direction, line);
+  if (direction === 'client_to_server') {
+    agent.observe(line);
+    rawLogger.message(direction, line);
+    const call = localToolCall(line);
+    if (call) {
+      localToolQueue = localToolQueue.then(() => answerLocalTool(call));
+      return;
+    }
+    const listKey = toolsListKey(line);
+    if (listKey) toolsListRequests.add(listKey);
+  } else {
+    rawLogger.message(direction, line);
+    line = withLocalTools(line, toolsListRequests);
+  }
   behaviorLogger?.observe(direction, line);
   if (direction === 'server_to_client') process.stdout.write(line + '\n');
   else if (policyGate) policyGate.submit(line); // tools/call은 정책 확인 후 전달 또는 차단

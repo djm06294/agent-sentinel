@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     db_password: SecretStr = SecretStr('')
     # 관리자 FE(Vite 개발 서버) 주소
     cors_origins: list[str] = ['http://localhost:5173', 'http://127.0.0.1:5173']
+    # 사용자 PC가 접속하는 접근 게이트 주소 (예: https://<접속 주소>/gate). 등록 문자열에 넣는다.
+    gate_public_url: str = ''
 
     @property
     def sqlalchemy_url(self) -> URL:
