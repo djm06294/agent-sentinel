@@ -1,7 +1,7 @@
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 
-import { EffectBadge, PageHeader, TableState } from '@/components/common'
+import { PageHeader, PermissionBadge, TableState } from '@/components/common'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,6 +19,14 @@ import { api, type Policy, type PolicyInput } from '@/lib/api'
 import { keys, useAgents, usePolicies, useSave, useServers, useUsers } from '@/lib/queries'
 import { formatKst } from '@/lib/utils'
 import { PolicyFormDialog } from '@/pages/policies/PolicyFormDialog'
+
+/** 범위 칸: "전체 테이블" / "public 스키마 전체" / "public.tasks 외 2개" (전체 목록은 마우스를 올리면 보인다) */
+function scopeTargets(p: Policy) {
+  if (p.all_schemas && p.all_tables) return '전체 테이블'
+  if (p.all_tables) return `${p.schema_names.join(', ')} 스키마 전체`
+  const shown = p.table_names.slice(0, 2).join(', ')
+  return p.table_names.length > 2 ? `${shown} 외 ${p.table_names.length - 2}개` : shown
+}
 
 export function PoliciesPage() {
   const policies = usePolicies()
@@ -82,7 +90,8 @@ export function PoliciesPage() {
               <TableRow>
                 <TableHead className="w-16 pl-5">사용</TableHead>
                 <TableHead>정책 이름</TableHead>
-                <TableHead>결과</TableHead>
+                <TableHead>권한</TableHead>
+                <TableHead>범위</TableHead>
                 <TableHead>사용자 · 부서</TableHead>
                 <TableHead>에이전트</TableHead>
                 <TableHead>대상 서버</TableHead>
@@ -93,7 +102,7 @@ export function PoliciesPage() {
             </TableHeader>
             <TableBody>
               <TableState
-                colSpan={9}
+                colSpan={10}
                 isLoading={policies.isLoading}
                 error={policies.error}
                 isEmpty={rows.length === 0}
@@ -114,8 +123,9 @@ export function PoliciesPage() {
                     {p.description && <p className="text-muted-foreground text-xs font-normal">{p.description}</p>}
                   </TableCell>
                   <TableCell>
-                    <EffectBadge effect={p.effect} />
+                    <PermissionBadge level={p.permission_level} />
                   </TableCell>
+                  <TableCell className="max-w-48 whitespace-normal" title={p.table_names.join(', ')}>{scopeTargets(p)}</TableCell>
                   <TableCell className="max-w-56 whitespace-normal">{userTargets(p)}</TableCell>
                   <TableCell className="whitespace-normal">{agentTargets(p)}</TableCell>
                   <TableCell className="whitespace-normal">{serverTargets(p)}</TableCell>

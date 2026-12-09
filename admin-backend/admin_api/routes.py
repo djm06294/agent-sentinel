@@ -8,6 +8,7 @@ from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Header, Response
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from admin_api import crud, policy_engine, tokens
@@ -15,6 +16,7 @@ from admin_api.config import get_settings
 from admin_api.db import get_db
 from admin_api.errors import ApiError
 from admin_api.models import AccessPolicy, Agent, AgentUser, EnrollmentCode, TargetServer
+from admin_api.objects import business_database_name, list_tables
 from admin_api.schemas import (POLICY_TARGET_FIELDS, AgentCreate, AgentRead, AgentUpdate, AgentUserCreate,
                                AgentUserRead, AgentUserUpdate, EnrollmentIssued, PolicyCheckRequest,
                                PolicyCheckResponse, PolicyCreate, PolicyRead, PolicyUpdate, ServerCreate,
@@ -179,6 +181,22 @@ def get_server(server_id: str, db: Session = DB):
 @router.patch('/servers/{server_id}', response_model=ServerRead, tags=['servers'])
 def update_server(server_id: str, body: ServerUpdate, db: Session = DB):
     return crud.update(db, crud.get_or_404(db, TargetServer, server_id), body.changes())
+
+
+@router.get('/servers/{server_id}/objects', tags=['servers'])
+def list_server_objects(server_id: str, db: Session = DB):
+    """대상 DB의 테이블 목록 (정책 화면용, 명세 E-1). 읽기 전용 계정으로 읽는다.
+
+    업무 DB 설정이 없거나 이 서버의 DB 이름과 다르면 503이다. 화면은 직접 입력 방식으로 바뀐다.
+    """
+    server = crud.get_or_404(db, TargetServer, server_id)
+    url = get_settings().business_db_url
+    if url is None or business_database_name(url.get_secret_value()) != server.database:
+        raise ApiError(503, 'objects_unavailable', 'Table list is not available for this server')
+    try:
+        return list_tables(url.get_secret_value())
+    except SQLAlchemyError:
+        raise ApiError(503, 'objects_unavailable', 'Table list is not available for this server')
 
 
 # ── 접근 정책 (B-05) ──────────────────────────────────────

@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ['http://localhost:5173', 'http://127.0.0.1:5173']
     # 사용자 PC가 접속하는 접근 게이트 주소 (예: https://<접속 주소>/gate). 등록 문자열에 넣는다.
     gate_public_url: str = ''
+    # 업무 DB 읽기 전용 계정 주소 (sentinel_biz_ro). 정책 화면의 테이블 목록에만 쓴다. 없으면 직접 입력 방식으로 바뀐다.
+    business_db_url: SecretStr | None = None
     # DDL(구조 변경) 판정을 켤지. 꺼져 있으면 DDL은 DDL_DISABLED로 차단한다 (DDL 전용 연결은 아직 없다).
     policy_allow_ddl: bool = False
 
