@@ -256,10 +256,11 @@ export function PolicyFormDialog({ open, onOpenChange, policy, onSubmit, pending
     options: MultiOption[],
     allLabel: string,
     placeholder: string,
-  ) => (
-    <div className="grid gap-1.5">
-      <Label htmlFor={listField}>{label}</Label>
-      {textOnly ? (
+  ) =>
+    // 목록을 쓸 때는 targetField가 라벨과 오류를 한 번만 그린다. 직접 입력일 때만 여기서 그린다
+    textOnly ? (
+      <div className="grid gap-1.5">
+        <Label htmlFor={listField}>{label}</Label>
         <Controller
           control={control}
           name={listField}
@@ -274,12 +275,11 @@ export function PolicyFormDialog({ open, onOpenChange, policy, onSubmit, pending
             </div>
           )}
         />
-      ) : (
-        targetField(label, allField, listField, options, allLabel)
-      )}
-      <FieldError message={errors[listField]?.message} />
-    </div>
-  )
+        <FieldError message={errors[listField]?.message} />
+      </div>
+    ) : (
+      targetField(label, allField, listField, options, allLabel)
+    )
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

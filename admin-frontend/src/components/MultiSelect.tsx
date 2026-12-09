@@ -1,5 +1,6 @@
 /**
- * 여러 개를 고르는 드롭다운. allLabel을 주면 맨 위에 "전체" 항목이 생기고, 전체를 고르면 개별 선택은 비활성.
+ * 여러 개를 고르는 드롭다운. allLabel을 주면 맨 위에 "전체" 항목이 생긴다.
+ * 전체가 켜진 상태에서 개별 항목을 고르면 전체는 꺼지고 그 항목만 고른 상태가 된다.
  * 항목에 group을 주면 그룹별로 나눠 보여준다 (예: 사용자 / 부서).
  */
 import { CheckIcon, ChevronDownIcon } from 'lucide-react'
@@ -31,6 +32,15 @@ interface Props {
 export function MultiSelect({ id, options, value, onChange, allLabel, all = false, onAllChange, placeholder, invalid }: Props) {
   const labelOf = (v: string) => options.find((o) => o.value === v)?.label ?? v
   const toggle = (v: string) => onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v])
+  // 전체가 켜져 있으면 전체를 끄고, 고른 항목만 남긴다
+  const pick = (v: string) => {
+    if (all) {
+      onAllChange?.(false)
+      onChange([v])
+    } else {
+      toggle(v)
+    }
+  }
   const groups = [...new Set(options.map((o) => o.group ?? ''))]
 
   return (
@@ -80,8 +90,7 @@ export function MultiSelect({ id, options, value, onChange, allLabel, all = fals
                   <Item
                     key={o.value}
                     checked={!all && value.includes(o.value)}
-                    disabled={all}
-                    onSelect={() => toggle(o.value)}
+                    onSelect={() => pick(o.value)}
                     label={o.label}
                     hint={o.hint}
                     inactive={o.inactive}
@@ -95,11 +104,10 @@ export function MultiSelect({ id, options, value, onChange, allLabel, all = fals
   )
 }
 
-function Item(p: { checked: boolean; disabled?: boolean; onSelect: () => void; label: string; hint?: string; inactive?: boolean }) {
+function Item(p: { checked: boolean; onSelect: () => void; label: string; hint?: string; inactive?: boolean }) {
   return (
     <DropdownMenu.CheckboxItem
       checked={p.checked}
-      disabled={p.disabled}
       // 여러 개를 연달아 고를 수 있도록 선택해도 닫지 않는다
       onSelect={(e) => {
         e.preventDefault()
