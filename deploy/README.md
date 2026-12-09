@@ -1,17 +1,21 @@
 # 데모 서버 배포 (AWS Lightsail)
 
 관리자 콘솔·관리자 API·로그 API·이상탐지기를 서버 한 대에 Docker Compose로 올린다.
-외부에는 웹 서버(Caddy, 80/443)만 열리고, HTTPS는 자동 발급, 모든 경로는 아이디·비밀번호로 막는다.
+외부에는 웹 서버(Caddy, 80/443)만 열리고, HTTPS는 자동 발급, 사용자 등록 화면(`/register`)을 뺀 모든 경로는 아이디·비밀번호로 막는다.
 
 ```txt
-브라우저 ──HTTPS + 아이디·비밀번호──▶ web (Caddy :443)
-                                       ├─ /api/v1/*  → log-api :8000 → log-db
-                                       ├─ /api/*     → admin-api :8001 → control-db
-                                       └─ 그 외      → 관리자 콘솔 정적 파일
+브라우저 ──HTTPS──▶ web (Caddy :443)
+                                       ├─ /register, /assets/*, POST /api/agent-users, GET /api/agents
+                                       │              → 비밀번호 없이 열림 (사용자 자가 등록)
+                                       └─ 그 외는 아이디·비밀번호 확인 후
+                                            ├─ /api/v1/*  → log-api :8000 → log-db
+                                            ├─ /api/*     → admin-api :8001 → control-db
+                                            └─ 그 외      → 관리자 콘솔 정적 파일
                                      log-detector (주기 실행) → log-db
 ```
 
 > **앱 자체 로그인(T-03)이 아직 없다.** 웹 서버의 아이디·비밀번호가 유일한 보호 수단이므로 계정은 팀·멘토에게만 공유하고, 비밀번호는 길게 만든다.
+> **사용자 등록은 누구나 할 수 있다.** 사용자에게는 `https://<주소>/register`만 알려 주면 된다. 등록만으로는 정책이 없어 모든 접근이 차단되고, 같은 ID는 덮어쓸 수 없다. 모르는 사용자가 등록돼 있으면 관리자 콘솔 「등록된 사용자」에서 삭제한다.
 > MCP Gateway는 이 서버에 올리지 않는다. Gateway는 각자 PC에서 실행하며, 이 데모 서버의 정책 확인 API와는 연결하지 않는다 (Gateway는 인증 정보가 든 URL을 거부하고, Gateway↔API 인증은 T-03 범위).
 
 ## 1. 서버 만들기 (Lightsail 콘솔, 처음 한 번)
@@ -75,7 +79,7 @@ docker compose -f compose.yaml -f deploy/compose.deploy.yaml ps
 
 처음에는 이미지 빌드로 몇 분 걸린다. 모든 서비스가 `running`(DB·API는 `healthy`)이 되면 브라우저에서 `https://3-35-12-34.sslip.io` 로 접속해 아이디·비밀번호를 입력한다.
 
-처음 접속 전 데이터가 비어 있으므로 **에이전트 → 사용자 → 대상 서버 → 접근 정책** 순서로 등록한다.
+처음 접속 전 데이터가 비어 있으므로 **에이전트 → 대상 서버**를 등록하고, 사용자가 `/register`에서 스스로 등록하면 **접근 정책**에서 권한을 부여한다.
 
 ## 6. 업데이트 (main에 새 코드가 병합된 뒤)
 

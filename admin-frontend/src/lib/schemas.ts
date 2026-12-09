@@ -1,7 +1,7 @@
 /** 관리 화면 폼 검증 (백엔드 admin_api/schemas.py 규칙과 맞춤) */
 import { z } from 'zod'
 
-import { AGENT_KINDS, labelOf } from '@/lib/api'
+import { AGENT_KINDS, DEPARTMENTS, labelOf } from '@/lib/api'
 
 const identifier = z
   .string()
@@ -11,19 +11,14 @@ const identifier = z
   .regex(/^[A-Za-z0-9][A-Za-z0-9_.:/-]*$/, '영문·숫자로 시작하고 영문·숫자·_ . : / - 만 쓸 수 있습니다.')
 const name = z.string().trim().min(1, '이름을 입력하세요.').max(100, '100자 이내로 입력하세요.')
 
-const optional = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max, `${max}자 이내로 입력하세요.`)
-    .transform((v) => v || null)
-
+// 사용자 등록(자가 등록)과 관리자 수정이 같이 쓴다. 부서는 정해진 목록에서 고른다.
 export const userSchema = z.object({
   id: identifier,
   name,
-  email: optional(254).refine((v) => v === null || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v), '이메일 형식이 올바르지 않습니다.'),
-  department: optional(100),
-  agent_ids: z.array(z.string()),
+  department: z
+    .string()
+    .refine((v) => (DEPARTMENTS as readonly string[]).includes(v), '부서를 선택하세요.'),
+  agent_ids: z.array(z.string()).min(1, '사용할 에이전트를 하나 이상 고르세요.'),
 })
 export type UserForm = z.input<typeof userSchema>
 

@@ -1,10 +1,15 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { ExternalLink } from 'lucide-react'
+
 import { Mono } from '@/components/common'
 import { ResourcePage } from '@/components/ResourcePage'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import {
   AGENT_KINDS,
   api,
   DB_TYPES,
+  DEPARTMENTS,
   labelOf,
   MCP_TYPES,
   type Agent,
@@ -14,7 +19,7 @@ import {
   type Server,
   type ServerInput,
 } from '@/lib/api'
-import { keys, useAgents, useDepartments, useServers, useUsers } from '@/lib/queries'
+import { keys, useAgents, usePolicies, useServers, useUsers } from '@/lib/queries'
 import { agentSchema, serverSchema, userSchema, type AgentForm, type ServerForm, type UserForm } from '@/lib/schemas'
 import { formatKst } from '@/lib/utils'
 
@@ -24,23 +29,29 @@ const updatedColumn = {
   cell: (row: { updated_at: string }) => formatKst(row.updated_at),
 }
 
-const ID_HINT = '행동 로그의 ID와 같은 값입니다. 등록 후에는 바꿀 수 없습니다.'
-
 export function UsersPage() {
+  const client = useQueryClient()
   const agents = useAgents().data ?? []
-  const departments = useDepartments().data ?? []
+  const policies = usePolicies().data ?? []
   const agentName = (id: string) => agents.find((a) => a.id === id)?.name ?? id
+  const policiesOf = (id: string) => policies.filter((p) => p.user_ids.includes(id))
   return (
     <ResourcePage<AgentUser, UserForm>
-      title="사용자"
-      description="AI 에이전트를 사용하는 사람입니다. 비활성화하면 계정 자체를 쓸 수 없어 모든 요청이 차단됩니다."
+      title="등록된 사용자"
+      description="사용자가 등록 페이지에서 스스로 등록한 목록입니다. 접근 권한은 접근 정책에서 부여하며, 비활성화하면 모든 요청이 차단됩니다."
       noun="사용자"
       query={useUsers()}
       queryKey={keys.users}
+      actions={
+        <Button variant="outline" asChild>
+          <a href="/register" target="_blank" rel="noreferrer">
+            <ExternalLink /> 사용자 등록 페이지
+          </a>
+        </Button>
+      }
       columns={[
         { header: '사용자 ID', cell: (u) => <Mono>{u.id}</Mono> },
         { header: '이름', cell: (u) => u.name, className: 'font-medium' },
-        { header: '이메일', cell: (u) => u.email ?? '—', className: 'hidden lg:table-cell' },
         { header: '부서', cell: (u) => u.department ?? '—' },
         {
           header: '사용 에이전트',
@@ -62,27 +73,14 @@ export function UsersPage() {
           // TODO(T-03): 토큰 발급·폐기 API가 생기면 발급 버튼 + 1회 표시
           cell: (u) => <span className="text-muted-foreground text-xs">{u.has_token ? '발급됨' : '발급 준비 중'}</span>,
         },
-        updatedColumn,
+        { ...updatedColumn, header: '등록·수정' },
       ]}
       schema={userSchema}
-      defaults={{ id: '', name: '', email: '', department: '', agent_ids: [] }}
-      toForm={(u) => ({
-        id: u.id,
-        name: u.name,
-        email: u.email ?? '',
-        department: u.department ?? '',
-        agent_ids: u.agent_ids,
-      })}
+      defaults={{ id: '', name: '', department: '', agent_ids: [] }}
+      toForm={(u) => ({ id: u.id, name: u.name, department: u.department ?? '', agent_ids: u.agent_ids })}
       fields={[
-        { name: 'id', label: '사용자 ID', placeholder: 'local-user', createOnly: true, hint: ID_HINT },
-        { name: 'name', label: '이름', placeholder: '김주영' },
-        { name: 'email', label: '이메일 (선택)', placeholder: 'name@example.com' },
-        {
-          name: 'department',
-          label: '부서 (선택)',
-          suggestions: departments,
-          hint: '정책에서 부서 단위로 고를 때 이 값을 씁니다. 기존 부서와 같은 이름으로 입력하세요.',
-        },
+        { name: 'name', label: '이름' },
+        { name: 'department', label: '부서', type: 'select', options: DEPARTMENTS.map((d) => ({ value: d, label: d })) },
         {
           name: 'agent_ids',
           label: '사용 가능한 에이전트',
@@ -91,8 +89,29 @@ export function UsersPage() {
           hint: '여기에 없는 에이전트로 요청하면 정책과 상관없이 차단됩니다.',
         },
       ]}
-      create={(v) => api.users.create(v as unknown as AgentUserInput)}
       update={(id, v) => api.users.update(id, v as Partial<AgentUserInput>)}
+      remove={{
+        run: async (u) => {
+          await api.users.remove(u.id)
+          await client.invalidateQueries({ queryKey: keys.policies })
+        },
+        describe: (u) => {
+          const linked = policiesOf(u.id)
+          return (
+            <>
+              <p>
+                「{u.name}」(<span className="font-mono">{u.id}</span>) 사용자를 삭제합니다. 되돌릴 수 없으며, 발급된 토큰도
+                함께 사라집니다. 잠시 막으려면 삭제 대신 사용 스위치를 끄세요.
+              </p>
+              {linked.length > 0 && (
+                <p className="mt-2">
+                  이 사용자를 직접 고른 정책 {linked.length}개({linked.map((p) => p.name).join(', ')})에서도 빠집니다.
+                </p>
+              )}
+            </>
+          )
+        },
+      }}
     />
   )
 }

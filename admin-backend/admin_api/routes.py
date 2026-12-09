@@ -53,6 +53,18 @@ def update_user(user_id: str, body: AgentUserUpdate, db: Session = DB):
     return crud.update(db, user, changes)
 
 
+@router.delete('/agent-users/{user_id}', status_code=204, tags=['agent-users'])
+def delete_user(user_id: str, db: Session = DB):
+    """사용자를 지우고, 그 사용자를 직접 고른 정책의 대상 목록에서도 뺀다 (토큰도 함께 사라진다)."""
+    user = crud.get_or_404(db, AgentUser, user_id)
+    for policy in db.scalars(select(AccessPolicy)):
+        if user_id in policy.user_ids:
+            policy.user_ids = [u for u in policy.user_ids if u != user_id]
+    db.delete(user)
+    db.commit()
+    return Response(status_code=204)
+
+
 def _token_status(user: AgentUser) -> TokenStatus:
     if user.token_hash is None:
         return TokenStatus(user_id=user.id, has_token=False, status='none', expires_at=None)
@@ -136,9 +148,8 @@ def issue_enrollment(user_id: str, body: TokenIssueRequest | None = None, db: Se
 
 @router.get('/departments', response_model=list[str], tags=['agent-users'])
 def list_departments(db: Session = DB):
-    """정책에서 고를 수 있는 부서 = 사용자에 입력된 부서 값."""
-    return db.scalars(select(AgentUser.department).where(AgentUser.department.is_not(None))
-                      .distinct().order_by(AgentUser.department)).all()
+    """정책에서 고를 수 있는 부서 = 정해진 부서 목록 + (목록 도입 전에 입력된) 사용자 부서 값."""
+    return crud.known_departments(db)
 
 
 # ── 에이전트 종류 (B-03) ──────────────────────────────────

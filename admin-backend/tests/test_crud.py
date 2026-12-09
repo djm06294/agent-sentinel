@@ -1,5 +1,5 @@
 def test_user_create_get_update_list(client):
-    r = client.post('/api/agent-users', json={'id': 'user-a', 'name': ' 김주영 ', 'department': '보안팀'})
+    r = client.post('/api/agent-users', json={'id': 'user-a', 'name': ' 김주영 ', 'department': '연구개발팀'})
     assert r.status_code == 201
     assert r.json()['name'] == '김주영'
     assert r.json()['is_active'] is True
@@ -8,7 +8,7 @@ def test_user_create_get_update_list(client):
         'already_exists'
 
     r = client.patch('/api/agent-users/user-a', json={'is_active': False})
-    assert r.status_code == 200 and r.json()['is_active'] is False and r.json()['department'] == '보안팀'
+    assert r.status_code == 200 and r.json()['is_active'] is False and r.json()['department'] == '연구개발팀'
 
     assert [u['id'] for u in client.get('/api/agent-users').json()] == ['user-a']
     assert client.get('/api/agent-users/nobody').status_code == 404
@@ -27,16 +27,36 @@ def test_patch_rejects_null_for_required_field(client):
     client.post('/api/agent-users', json={'id': 'user-a', 'name': 'a'})
     assert client.patch('/api/agent-users/user-a', json={'name': None}).status_code == 422
     # 선택 필드는 null로 비울 수 있다
-    client.patch('/api/agent-users/user-a', json={'department': '팀'})
+    client.patch('/api/agent-users/user-a', json={'department': '구매팀'})
     assert client.patch('/api/agent-users/user-a', json={'department': None}).json()['department'] is None
 
 
-def test_user_email_and_token_flag(client):
-    assert client.post('/api/agent-users', json={'id': 'u1', 'name': 'a', 'email': 'not-an-email'}
+def test_user_has_no_email_and_department_is_fixed_list(client):
+    # 이메일은 받지 않는다
+    assert client.post('/api/agent-users', json={'id': 'u1', 'name': 'a', 'email': 'a@example.com'}
                        ).status_code == 422
-    r = client.post('/api/agent-users', json={'id': 'u1', 'name': 'a', 'email': ' a@example.com '})
-    assert r.json()['email'] == 'a@example.com' and r.json()['has_token'] is False
-    assert client.patch('/api/agent-users/u1', json={'email': None}).json()['email'] is None
+    assert client.post('/api/agent-users', json={'id': 'u1', 'name': 'a', 'department': '보안팀'}
+                       ).status_code == 422
+    r = client.post('/api/agent-users', json={'id': 'u1', 'name': 'a', 'department': '품질관리팀'})
+    assert r.status_code == 201 and 'email' not in r.json() and r.json()['has_token'] is False
+    assert client.patch('/api/agent-users/u1', json={'department': '없는팀'}).status_code == 422
+
+
+def test_delete_user_removes_it_from_policies(seeded):
+    c = seeded
+    c.post('/api/agent-users', json={'id': 'user-b', 'name': 'b'})
+    body = {'name': 'p', 'agent_ids': ['claude_code'], 'server_ids': ['biz-pg'], 'permission_level': 'READ_ONLY'}
+    shared = c.post('/api/policies', json={**body, 'user_ids': ['user-a', 'user-b']}).json()
+    only_a = c.post('/api/policies', json={**body, 'user_ids': ['user-a']}).json()
+
+    assert c.delete('/api/agent-users/user-a').status_code == 204
+    assert c.get('/api/agent-users/user-a').status_code == 404
+    assert c.delete('/api/agent-users/user-a').status_code == 404
+    assert c.get(f"/api/policies/{shared['id']}").json()['user_ids'] == ['user-b']
+    # 대상이 비어도 정책은 남는다 (아무에게도 맞지 않음)
+    assert c.get(f"/api/policies/{only_a['id']}").json()['user_ids'] == []
+    # 같은 ID로 다시 등록할 수 있다
+    assert c.post('/api/agent-users', json={'id': 'user-a', 'name': 'a'}).status_code == 201
 
 
 def test_agent_kind_is_fixed_list(client):
@@ -141,12 +161,14 @@ def test_policy_records_admin_user_from_header(seeded):
     assert r.json()['created_by'] == 'admin' and r.json()['updated_by'] == 'boss'
 
 
-def test_departments_come_from_users(client):
-    client.post('/api/agent-users', json={'id': 'u1', 'name': 'a', 'department': '보안팀'})
-    client.post('/api/agent-users', json={'id': 'u2', 'name': 'b', 'department': '개발팀'})
-    client.post('/api/agent-users', json={'id': 'u3', 'name': 'c', 'department': '보안팀'})
-    client.post('/api/agent-users', json={'id': 'u4', 'name': 'd'})
-    assert client.get('/api/departments').json() == ['개발팀', '보안팀']
+def test_departments_are_fixed_list_plus_legacy_values(client, db_session):
+    fixed = ['연구개발팀', '생산관리팀', '품질관리팀', '구매팀', '경영지원팀']
+    assert client.get('/api/departments').json() == fixed
+    # 고정 목록 전에 입력된 부서 값은 정책에서 계속 고를 수 있다
+    from admin_api.models import AgentUser
+    db_session.add(AgentUser(id='old', name='o', department='보안팀', agent_ids=[]))
+    db_session.commit()
+    assert client.get('/api/departments').json() == [*fixed, '보안팀']
 
 
 def test_health(client):

@@ -17,6 +17,43 @@
 		reverse_proxy access-gate:8002
 	}
 
+	# 사용자 자가 등록: 사용자는 관리자 비밀번호 없이 /register 화면에서 본인을 등록한다.
+	# 등록 화면을 그리는 데 필요한 것(화면·정적 파일)과 API 두 개만 연다. 등록만으로는 정책이 없어 모든 접근이 차단되고,
+	# 권한은 관리자가 접근 정책에서 부여한다. 같은 ID가 있으면 409로 거부되므로 기존 사용자를 덮어쓸 수 없다.
+	handle /register {
+		root * /srv
+		rewrite * /index.html
+		file_server
+	}
+	# Vite 빌드 결과(JS·CSS). 비밀값은 들어 있지 않다.
+	handle /assets/* {
+		root * /srv
+		file_server
+	}
+	@self_register {
+		method POST
+		path /api/agent-users
+	}
+	handle @self_register {
+		request_body {
+			max_size 4KB
+		}
+		# 인증 없이 들어온 요청이 관리자 이름을 흉내 내지 못하게 지운다
+		reverse_proxy admin-api:8001 {
+			header_up -X-Admin-User
+		}
+	}
+	# 등록 화면의 "사용할 에이전트" 선택지
+	@agent_list {
+		method GET
+		path /api/agents
+	}
+	handle @agent_list {
+		reverse_proxy admin-api:8001 {
+			header_up -X-Admin-User
+		}
+	}
+
 	# 나머지(관리자 콘솔·관리 API·로그 API)는 아이디·비밀번호로 막는다.
 	# 아직 앱 로그인(T-03)이 없으므로 웹 서버에서 막는다.
 	handle {

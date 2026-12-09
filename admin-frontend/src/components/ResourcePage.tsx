@@ -1,10 +1,10 @@
 /**
  * 사용자·에이전트·대상 서버처럼 "목록 + 등록/수정 폼 + 활성 스위치" 구조가 같은 관리 화면의 공통 틀.
- * 삭제 대신 비활성화한다 (백엔드에 DELETE 없음).
+ * 기본은 삭제 대신 비활성화하고, remove를 주면 삭제 버튼(확인 창)도 보인다.
  */
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query'
-import { Pencil, Plus } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Controller, useForm, type FieldValues } from 'react-hook-form'
 import { toast } from 'sonner'
@@ -13,6 +13,16 @@ import type { z } from 'zod'
 import { FieldError, PageHeader, TableState } from '@/components/common'
 import { useDiscardGuard } from '@/components/DiscardGuard'
 import { MultiSelect, type MultiOption } from '@/components/MultiSelect'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -61,8 +71,13 @@ interface Props<T extends { id: string; is_active: boolean }, F extends FieldVal
   defaults: F
   toForm: (row: T) => F
   fields: FormField[]
-  create: (values: Record<string, unknown>) => Promise<unknown>
+  /** 없으면 등록 버튼을 숨긴다 (예: 사용자는 등록 페이지에서 스스로 등록) */
+  create?: (values: Record<string, unknown>) => Promise<unknown>
   update: (id: string, changes: Record<string, unknown>) => Promise<unknown>
+  /** 있으면 삭제 버튼을 보인다. describe는 확인 창에 보일 안내 */
+  remove?: { run: (row: T) => Promise<unknown>; describe: (row: T) => ReactNode }
+  /** 머리글 오른쪽에 더 둘 버튼 */
+  actions?: ReactNode
 }
 
 export function ResourcePage<T extends { id: string; is_active: boolean }, F extends FieldValues>(p: Props<T, F>) {
@@ -70,6 +85,7 @@ export function ResourcePage<T extends { id: string; is_active: boolean }, F ext
   const [editing, setEditing] = useState<T | null>(null)
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
+  const [deleting, setDeleting] = useState<T | null>(null)
   const form = useForm<F>({ resolver: zodResolver(p.schema), defaultValues: p.defaults as never })
   const { register, control, handleSubmit, reset, watch, formState } = form
   const errors = formState.errors as Record<string, { message?: string } | undefined>
@@ -104,7 +120,7 @@ export function ResourcePage<T extends { id: string; is_active: boolean }, F ext
           for (const f of p.fields) if (f.createOnly) delete changes[f.name]
           return p.update(editing.id, changes)
         }, `${p.noun}을(를) 저장했습니다.`)
-      : await run(() => p.create(values), `${p.noun}을(를) 등록했습니다.`)
+      : await run(() => p.create!(values), `${p.noun}을(를) 등록했습니다.`)
     if (ok) setOpen(false)
   })
 
@@ -117,14 +133,19 @@ export function ResourcePage<T extends { id: string; is_active: boolean }, F ext
         title={p.title}
         description={p.description}
         actions={
-          <Button
-            onClick={() => {
-              setEditing(null)
-              setOpen(true)
-            }}
-          >
-            <Plus /> {p.noun} 등록
-          </Button>
+          <div className="flex gap-2">
+            {p.actions}
+            {p.create && (
+              <Button
+                onClick={() => {
+                  setEditing(null)
+                  setOpen(true)
+                }}
+              >
+                <Plus /> {p.noun} 등록
+              </Button>
+            )}
+          </div>
         }
       />
       <div className="p-8">
@@ -138,7 +159,7 @@ export function ResourcePage<T extends { id: string; is_active: boolean }, F ext
                     {c.header}
                   </TableHead>
                 ))}
-                <TableHead className="w-14" />
+                <TableHead className={p.remove ? 'w-24' : 'w-14'} />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -181,6 +202,11 @@ export function ResourcePage<T extends { id: string; is_active: boolean }, F ext
                     >
                       <Pencil />
                     </Button>
+                    {p.remove && (
+                      <Button variant="ghost" size="icon" aria-label="삭제" onClick={() => setDeleting(row)}>
+                        <Trash2 />
+                      </Button>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
@@ -274,6 +300,32 @@ export function ResourcePage<T extends { id: string; is_active: boolean }, F ext
         </DialogContent>
       </Dialog>
       {guard.confirm}
+
+      {p.remove && (
+        <AlertDialog open={deleting !== null} onOpenChange={(o) => !o && setDeleting(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{p.noun}을(를) 삭제할까요?</AlertDialogTitle>
+              <AlertDialogDescription asChild>
+                <div>{deleting && p.remove.describe(deleting)}</div>
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>취소</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                disabled={pending}
+                onClick={() => {
+                  const row = deleting
+                  if (row) void run(() => p.remove!.run(row), `${row.id}을(를) 삭제했습니다.`)
+                }}
+              >
+                삭제
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </>
   )
 }
