@@ -25,8 +25,8 @@ TOOL_ROUTES = {
 # DBHub 도구 이름 → 에이전트에게 보이는 이름. 나머지 도구는 목록에서 뺀다.
 VISIBLE_TOOLS = {'execute_sql_biz_ro': 'execute_sql', 'search_objects_biz_ro': 'search_objects'}
 # 이 사유는 사용자·에이전트·서버 확인에서 나온 것이므로 도구 오류가 아니라 HTTP 403으로 돌려준다
-IDENTITY_REASONS = frozenset({'UNKNOWN_USER', 'USER_INACTIVE', 'UNKNOWN_AGENT', 'AGENT_INACTIVE',
-                              'AGENT_NOT_ASSIGNED', 'UNKNOWN_SERVER', 'SERVER_INACTIVE'})
+IDENTITY_REASONS = frozenset({'UNKNOWN_USER', 'USER_INACTIVE', 'USER_NOT_APPROVED', 'UNKNOWN_AGENT',
+                              'AGENT_INACTIVE', 'AGENT_NOT_ASSIGNED', 'UNKNOWN_SERVER', 'SERVER_INACTIVE'})
 
 
 class MessageError(Exception):

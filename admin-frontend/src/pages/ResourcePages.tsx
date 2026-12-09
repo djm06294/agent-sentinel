@@ -1,5 +1,7 @@
-import { useQueryClient } from '@tanstack/react-query'
-import { ExternalLink } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Check } from 'lucide-react'
+import { useState } from 'react'
+import { toast } from 'sonner'
 
 import { Mono } from '@/components/common'
 import { ResourcePage } from '@/components/ResourcePage'
@@ -10,6 +12,7 @@ import {
   api,
   DB_TYPES,
   DEPARTMENTS,
+  errorMessage,
   labelOf,
   MCP_TYPES,
   type Agent,
@@ -19,7 +22,7 @@ import {
   type Server,
   type ServerInput,
 } from '@/lib/api'
-import { keys, useAgents, usePolicies, useServers, useUsers } from '@/lib/queries'
+import { keys, useAgents, usePolicies, useServers } from '@/lib/queries'
 import { agentSchema, serverSchema, userSchema, type AgentForm, type ServerForm, type UserForm } from '@/lib/schemas'
 import { formatKst } from '@/lib/utils'
 
@@ -29,27 +32,58 @@ const updatedColumn = {
   cell: (row: { updated_at: string }) => formatKst(row.updated_at),
 }
 
+// 승인 대기 사용자를 맨 위에
+const pendingFirst = (users: AgentUser[]) => [...users].sort((a, b) => Number(a.is_approved) - Number(b.is_approved))
+
 export function UsersPage() {
   const client = useQueryClient()
   const agents = useAgents().data ?? []
   const policies = usePolicies().data ?? []
+  const users = useQuery({ queryKey: keys.users, queryFn: api.users.list, select: pendingFirst })
+  const [approving, setApproving] = useState<string | null>(null)
   const agentName = (id: string) => agents.find((a) => a.id === id)?.name ?? id
   const policiesOf = (id: string) => policies.filter((p) => p.user_ids.includes(id))
+  const pendingCount = (users.data ?? []).filter((u) => !u.is_approved).length
+
+  const approve = async (u: AgentUser) => {
+    setApproving(u.id)
+    try {
+      await api.users.approve(u.id)
+      toast.success(`${u.name}(${u.id})을(를) 승인했습니다. 접근 정책에서 권한을 정하세요.`)
+      await client.invalidateQueries({ queryKey: keys.users })
+    } catch (error) {
+      toast.error(errorMessage(error))
+    } finally {
+      setApproving(null)
+    }
+  }
+
   return (
     <ResourcePage<AgentUser, UserForm>
       title="등록된 사용자"
-      description="사용자가 등록 페이지에서 스스로 등록한 목록입니다. 접근 권한은 접근 정책에서 부여하며, 비활성화하면 모든 요청이 차단됩니다."
+      description={`사용자가 첫 화면에서 스스로 등록한 목록입니다. 확인 후 승인하고, 접근 정책에서 권한을 정하세요. 비활성화하면 모든 요청이 차단됩니다.${
+        pendingCount ? ` 승인 대기 ${pendingCount}명.` : ''
+      }`}
       noun="사용자"
-      query={useUsers()}
+      query={users}
       queryKey={keys.users}
-      actions={
-        <Button variant="outline" asChild>
-          <a href="/register" target="_blank" rel="noreferrer">
-            <ExternalLink /> 사용자 등록 페이지
-          </a>
-        </Button>
-      }
       columns={[
+        {
+          header: '승인',
+          cell: (u) =>
+            u.is_approved ? (
+              <span className="text-muted-foreground text-xs">승인됨</span>
+            ) : (
+              <span className="flex items-center gap-2">
+                <Badge variant="outline" className="border-amber-500/50 text-amber-600">
+                  승인 대기
+                </Badge>
+                <Button size="sm" variant="outline" disabled={approving === u.id} onClick={() => approve(u)}>
+                  <Check /> 승인
+                </Button>
+              </span>
+            ),
+        },
         { header: '사용자 ID', cell: (u) => <Mono>{u.id}</Mono> },
         { header: '이름', cell: (u) => u.name, className: 'font-medium' },
         { header: '부서', cell: (u) => u.department ?? '—' },

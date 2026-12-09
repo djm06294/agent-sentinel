@@ -24,7 +24,7 @@ import { useAgents, useDepartments, useServerObjectLists, useServers, useUsers }
 import { cn } from '@/lib/utils'
 
 // 사용자 칸은 사용자와 부서를 한 드롭다운에서 고르므로 값 앞에 구분자를 붙인다
-export const USER = 'user:'
+const USER = 'user:'
 const DEPT = 'dept:'
 
 const pick = (all: boolean, values: string[]) => all || values.length > 0
@@ -136,8 +136,6 @@ interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
   policy: Policy | null // null이면 새 정책
-  /** 새 정책일 때 미리 채울 값 (예: 등록된 사용자 목록에서 고른 사용자) */
-  initial?: Partial<PolicyForm>
   onSubmit: (input: PolicyInput) => Promise<unknown>
   pending: boolean
 }
@@ -165,7 +163,7 @@ function TextListInput({ id, value, onChange, placeholder, invalid }: {
   )
 }
 
-export function PolicyFormDialog({ open, onOpenChange, policy, initial, onSubmit, pending }: Props) {
+export function PolicyFormDialog({ open, onOpenChange, policy, onSubmit, pending }: Props) {
   const users = useUsers().data ?? []
   const departments = useDepartments().data ?? []
   const agents = useAgents().data ?? []
@@ -177,8 +175,8 @@ export function PolicyFormDialog({ open, onOpenChange, policy, initial, onSubmit
   const guard = useDiscardGuard(() => onOpenChange(false), policy !== null)
 
   useEffect(() => {
-    if (open) reset(policy ? fromPolicy(policy) : { ...emptyForm, ...initial })
-  }, [open, policy, initial, reset])
+    if (open) reset(policy ? fromPolicy(policy) : emptyForm)
+  }, [open, policy, reset])
 
   // 스키마·테이블 목록은 고른 대상 서버(또는 전체 서버)에서 가져온다
   const scopeServerIds = watch('all_servers') ? servers.map((s) => s.id) : watch('server_ids')

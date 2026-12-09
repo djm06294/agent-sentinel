@@ -34,6 +34,7 @@ BLOCKED_ACTIONS = {
 MESSAGES = {
     'UNKNOWN_USER': '등록되지 않은 사용자입니다',
     'USER_INACTIVE': '사용자가 비활성 상태입니다',
+    'USER_NOT_APPROVED': '관리자 승인을 기다리는 사용자입니다',
     'UNKNOWN_AGENT': '등록되지 않은 에이전트입니다',
     'AGENT_INACTIVE': '에이전트가 비활성 상태입니다',
     'AGENT_NOT_ASSIGNED': '이 사용자에게 허용되지 않은 에이전트입니다',
@@ -83,6 +84,8 @@ def check(db: Session, req: PolicyCheckRequest) -> PolicyCheckResponse:
         return deny('UNKNOWN_USER')
     if not user.is_active:
         return deny('USER_INACTIVE')
+    if not user.is_approved:
+        return deny('USER_NOT_APPROVED')
     agent = db.get(Agent, req.agent_id)
     if agent is None:
         return deny('UNKNOWN_AGENT')

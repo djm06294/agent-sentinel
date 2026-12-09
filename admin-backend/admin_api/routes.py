@@ -85,6 +85,8 @@ def issue_token(user_id: str, body: TokenIssueRequest | None = None, db: Session
     user = crud.get_or_404(db, AgentUser, user_id)
     if not user.is_active:
         raise ApiError(409, 'inactive_user', f'Inactive user cannot receive a token: {user_id}')
+    if not user.is_approved:
+        raise ApiError(409, 'unapproved_user', f'Approve the user before issuing a token: {user_id}')
     days = (body or TokenIssueRequest()).expires_in_days
     token = tokens.generate_token()
     user.token_hash = tokens.hash_token(token)
@@ -132,6 +134,8 @@ def issue_enrollment(user_id: str, body: TokenIssueRequest | None = None, db: Se
     user = crud.get_or_404(db, AgentUser, user_id)
     if not user.is_active:
         raise ApiError(409, 'inactive_user', f'Inactive user cannot enroll: {user_id}')
+    if not user.is_approved:
+        raise ApiError(409, 'unapproved_user', f'Approve the user before enrollment: {user_id}')
     days = (body or TokenIssueRequest()).expires_in_days
     now = tokens.utc_now()
     for old in db.scalars(select(EnrollmentCode).where(EnrollmentCode.user_id == user_id,

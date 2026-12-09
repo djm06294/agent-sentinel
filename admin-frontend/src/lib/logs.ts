@@ -126,6 +126,7 @@ export const DENIAL_LABEL: Record<string, string> = {
   UNKNOWN_TOOL: '허용되지 않은 도구',
   UNKNOWN_USER: '등록되지 않은 사용자',
   USER_INACTIVE: '비활성 사용자',
+  USER_NOT_APPROVED: '승인 대기 사용자',
   UNKNOWN_AGENT: '등록되지 않은 에이전트',
   AGENT_INACTIVE: '비활성 에이전트',
   AGENT_NOT_ASSIGNED: '사용자에게 연결되지 않은 에이전트',

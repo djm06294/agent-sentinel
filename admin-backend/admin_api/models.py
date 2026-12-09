@@ -35,6 +35,9 @@ class AgentUser(Timestamps, Base):
     # 만료 시각(UTC). 비어 있는 토큰은 만료된 것으로 본다 (게이트가 거절).
     token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
+    # 스스로 등록한 사용자는 관리자가 승인하기 전까지 거짓 (정책과 상관없이 차단, 토큰·등록 문자열 발급 불가).
+    # 관리자가 직접 만든 사용자와 기존 사용자는 승인된 것으로 본다.
+    is_approved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
 
     @property
     def has_token(self) -> bool:

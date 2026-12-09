@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { policySchema, toPolicyInput, type PolicyForm } from '@/pages/policies/PolicyFormDialog'
-import { agentSchema, serverSchema, userSchema } from '@/lib/schemas'
+import { adminLoginSchema, agentSchema, serverSchema, userLoginSchema, userSchema } from '@/lib/schemas'
 
 const policy: PolicyForm = {
   name: ' 보안팀 업무 DB 허용 ',
@@ -108,5 +108,20 @@ describe('관리 폼', () => {
     expect(serverSchema.safeParse(server).success).toBe(true)
     expect(serverSchema.safeParse({ ...server, db_type: '' }).success).toBe(false)
     expect(serverSchema.safeParse({ ...server, database: 'bad db' }).success).toBe(false)
+  })
+})
+
+describe('첫 화면 로그인 폼', () => {
+  it('사용자 로그인은 ID·이름·부서만 받고 부서는 목록에서 고른다', () => {
+    const login = { id: 'kim.juyoung', name: ' 김주영 ', department: '품질관리팀' }
+    expect(userLoginSchema.parse(login)).toEqual({ ...login, name: '김주영' })
+    expect(userLoginSchema.safeParse({ ...login, department: '' }).success).toBe(false)
+    expect(userLoginSchema.parse({ ...login, agent_ids: ['x'] })).not.toHaveProperty('agent_ids')
+  })
+
+  it('관리자 로그인은 아이디·비밀번호가 모두 있어야 한다', () => {
+    expect(adminLoginSchema.safeParse({ username: 'admin', password: 'pw' }).success).toBe(true)
+    expect(adminLoginSchema.safeParse({ username: ' ', password: 'pw' }).success).toBe(false)
+    expect(adminLoginSchema.safeParse({ username: 'admin', password: '' }).success).toBe(false)
   })
 })

@@ -17,7 +17,8 @@ Swagger: http://localhost:8001/docs
 
 | ID | Method · Path | 용도 |
 |---|---|---|
-| B-02 | `GET/POST /api/agent-users`, `GET/PATCH/DELETE /api/agent-users/{id}`, `GET /api/departments` | 사용자 등록(콘솔 `/register` 자가 등록)·관리·삭제, 부서 목록 |
+| B-02 | `GET/POST /api/agent-users`, `GET/PATCH/DELETE /api/agent-users/{id}`, `GET /api/departments` | 사용자 관리·승인(`is_approved`)·삭제, 부서 목록 |
+| 첫 화면 | `POST /api/admin/login`·`logout`, `GET /api/admin/session`, `GET /api/self/agents`, `POST /api/self/register`·`login`·`logout`, `GET /api/self/me` | 관리자 로그인(`ADMIN_CONSOLE_USER`·`ADMIN_CONSOLE_PASSWORD_HASH`, 비우면 개발 모드), 사용자 자가 등록(승인 대기로 생성)·로그인(ID·이름·부서)·본인 정보와 토큰 상태 (admin_api/auth_routes.py) |
 | B-03 | `GET/POST /api/agents`, `GET/PATCH /api/agents/{id}` | 에이전트 종류 관리 |
 | B-04 | `GET/POST /api/servers`, `GET/PATCH /api/servers/{id}` | 대상 서버 관리 |
 | B-05 | `GET/POST /api/policies`, `GET/PATCH/DELETE /api/policies/{id}` | 접근 정책 관리 |

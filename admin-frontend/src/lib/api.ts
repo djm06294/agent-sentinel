@@ -27,8 +27,42 @@ export interface AgentUser extends Timestamps {
   /** 이 사용자가 쓸 수 있는 에이전트 종류. 목록에 없는 에이전트로 오면 차단 */
   agent_ids: string[]
   is_active: boolean
+  /** 스스로 등록한 사용자는 관리자가 승인하기 전까지 false (모든 접근 차단) */
+  is_approved: boolean
   has_token: boolean
 }
+
+/** 첫 화면(/api/admin, /api/self)에서 쓰는 형식. 백엔드 admin_api/auth_routes.py */
+export interface AdminSession {
+  user: string
+  /** 로그인 설정이 없는 로컬 개발 모드 */
+  dev: boolean
+}
+
+export interface TokenStatus {
+  has_token: boolean
+  status: 'none' | 'active' | 'expired'
+  expires_at: string | null
+}
+
+export interface SelfProfile {
+  id: string
+  name: string
+  department: string | null
+  agents: { id: string; name: string }[]
+  is_active: boolean
+  is_approved: boolean
+  has_policy: boolean
+  token: TokenStatus
+}
+
+export interface SelfRegisterInput {
+  id: string
+  name: string
+  department: string
+  agent_ids: string[]
+}
+export type SelfLoginInput = Omit<SelfRegisterInput, 'agent_ids'>
 
 /** 사용자가 고르는 부서. 백엔드 admin_api/schemas.py DEPARTMENTS와 같은 값 */
 export const DEPARTMENTS = ['연구개발팀', '생산관리팀', '품질관리팀', '구매팀', '경영지원팀'] as const
@@ -100,7 +134,7 @@ export interface ServerObject {
 }
 
 export type PolicyInput = Omit<Policy, 'id' | 'created_by' | 'updated_by' | keyof Timestamps>
-export type AgentUserInput = Omit<AgentUser, 'has_token' | keyof Timestamps>
+export type AgentUserInput = Omit<AgentUser, 'has_token' | 'is_approved' | keyof Timestamps>
 export type AgentInput = Omit<Agent, keyof Timestamps>
 export type ServerInput = Omit<Server, keyof Timestamps>
 
@@ -133,7 +167,12 @@ export async function request<T>(method: string, path: string, body?: unknown): 
   const data = await response.json().catch(() => null)
   if (!response.ok) {
     const err = data?.error
-    throw new ApiError(response.status, err?.code ?? 'http_error', err?.message ?? response.statusText, err?.fields)
+    const apiError = new ApiError(response.status, err?.code ?? 'http_error', err?.message ?? response.statusText, err?.fields)
+    // 관리자 로그인이 풀리면(쿠키 만료·로그아웃) 첫 화면으로 돌아간다. 사용자 화면(/self)은 화면이 직접 처리한다.
+    if (apiError.code === 'not_authenticated' && !path.startsWith('/self') && !path.startsWith('/admin/')) {
+      window.location.assign('/')
+    }
+    throw apiError
   }
   return data as T
 }
@@ -148,6 +187,7 @@ export const api = {
   users: {
     ...resource<AgentUser, AgentUserInput>('/agent-users'),
     remove: (id: string) => request<void>('DELETE', `/agent-users/${encodeURIComponent(id)}`),
+    approve: (id: string) => request<AgentUser>('PATCH', `/agent-users/${encodeURIComponent(id)}`, { is_approved: true }),
   },
   agents: resource<Agent, AgentInput>('/agents'),
   servers: {
@@ -155,6 +195,18 @@ export const api = {
     objects: (id: string) => request<ServerObject[]>('GET', `/servers/${encodeURIComponent(id)}/objects`),
   },
   departments: () => request<string[]>('GET', '/departments'),
+  admin: {
+    login: (username: string, password: string) => request<AdminSession>('POST', '/admin/login', { username, password }),
+    logout: () => request<void>('POST', '/admin/logout'),
+    session: () => request<AdminSession>('GET', '/admin/session'),
+  },
+  self: {
+    agents: () => request<{ id: string; name: string }[]>('GET', '/self/agents'),
+    register: (input: SelfRegisterInput) => request<SelfProfile>('POST', '/self/register', input),
+    login: (input: SelfLoginInput) => request<SelfProfile>('POST', '/self/login', input),
+    logout: () => request<void>('POST', '/self/logout'),
+    me: () => request<SelfProfile>('GET', '/self/me'),
+  },
   policies: {
     ...resource<Policy, PolicyInput>('/policies'),
     remove: (id: string) => request<void>('DELETE', `/policies/${encodeURIComponent(id)}`),
@@ -173,6 +225,14 @@ export function errorMessage(error: unknown): string {
       return '입력값을 확인해 주세요.'
     case 'not_found':
       return '항목을 찾을 수 없습니다. 이미 삭제되었을 수 있습니다.'
+    case 'invalid_credentials':
+      return '아이디 또는 비밀번호가 맞지 않습니다.'
+    case 'login_failed':
+      return '사용자 ID·이름·부서가 등록한 정보와 맞지 않습니다.'
+    case 'not_authenticated':
+      return '로그인이 필요합니다.'
+    case 'unapproved_user':
+      return '먼저 사용자를 승인하세요.'
     default:
       return error.message
   }
