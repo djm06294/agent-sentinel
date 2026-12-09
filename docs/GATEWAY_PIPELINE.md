@@ -7,7 +7,8 @@ Gateway 설치와 Claude Code 등록은 [mcp-gateway/README](../mcp-gateway/READ
 
 | 변수 | 기본값 / 의미 |
 |---|---|
-| GATEWAY_LOG_API_URL | http://127.0.0.1:8000/api/v1/logs (POST 전체 경로) |
+| GATEWAY_LOG_API_URL | http://127.0.0.1:8000/api/v1/logs (POST 전체 경로). 서버로 보낼 때는 `https://<접속 주소>/gate/logs` |
+| GATEWAY_LOG_TOKEN | 없음. 사용자 토큰(Bearer). 지정하지 않으면 GATEWAY_REMOTE_TOKEN을 쓴다. https가 아닌 원격 주소에는 보내지 않고 시작에 실패한다 |
 | GATEWAY_LOG_ENABLED | true. false면 원본 파일만 기록한다 |
 | GATEWAY_USER_ID | local-user. 관리자 콘솔에 등록한 사용자 ID |
 | GATEWAY_AGENT_ID | 없음. 지정하지 않으면 MCP initialize의 clientInfo로 에이전트 종류(claude_code·cursor·codex)를 알아낸다. 모르는 클라이언트는 unknown_agent. 지정하면 그 값으로 고정 |

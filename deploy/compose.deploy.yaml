@@ -73,6 +73,8 @@ services:
       DBHUB_URL: http://dbhub:8080/mcp
       DBHUB_AUTH_TOKEN: ${DBHUB_AUTH_TOKEN:?Set DBHUB_AUTH_TOKEN in .env}
       GATE_DATABASE: ${BUSINESS_POSTGRES_DB:-enterprise_db}
+      # PC Gateway의 행동 로그를 받아 log-api로 넘긴다 (POST /gate/logs). 사용자 토큰으로 확인한다.
+      LOG_API_URL: http://log-api:8000/api/v1/logs
     depends_on:
       control-db:
         condition: service_healthy

@@ -41,8 +41,11 @@ export class AgentIdentity {
     } catch {
       return;
     }
-    if (msg?.method !== 'initialize') return;
-    const clientName = msg.params?.clientInfo?.name;
+    // 최신 Claude Code는 initialize 대신 server/discover를 보내고, clientInfo를 _meta에 넣는다
+    let clientName: unknown;
+    if (msg?.method === 'initialize') clientName = msg.params?.clientInfo?.name;
+    else if (msg?.method === 'server/discover') clientName = msg.params?._meta?.['io.modelcontextprotocol/clientInfo']?.name;
+    else return;
     this.current = agentKindFromClientName(clientName) ?? UNKNOWN_AGENT;
     this.onChange?.(this.current, typeof clientName === 'string' ? clientName.slice(0, 64) : '(none)');
   }
