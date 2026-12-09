@@ -10,6 +10,7 @@ from starlette.exceptions import HTTPException
 
 from app.api.routes.alerts import router as alerts_router
 from app.api.routes.logs import router
+from app.api.routes.stats import router as stats_router
 from app.db.database import get_db
 
 logger = logging.getLogger('sentinel')
@@ -46,6 +47,7 @@ app = FastAPI(title='Agent Sentinel Log API', version='1.0.0')
 app.add_middleware(BodyLimitMiddleware)
 app.include_router(router)
 app.include_router(alerts_router)
+app.include_router(stats_router)
 
 
 @app.exception_handler(RequestValidationError)

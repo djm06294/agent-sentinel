@@ -82,6 +82,17 @@ class LogResponse(BaseModel):
     data: LogRead
 
 
+class LogListMeta(BaseModel):
+    total: int
+    limit: int
+    offset: int
+
+
+class LogListResponse(BaseModel):
+    data: list[LogRead]
+    meta: LogListMeta
+
+
 class ErrorDetail(BaseModel):
     code: str
     message: str
