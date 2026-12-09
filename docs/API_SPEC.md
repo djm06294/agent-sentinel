@@ -5,6 +5,7 @@ Base URL: `http://localhost:8000`. JSON 본문, Content-Type `application/json`.
 | 메서드/경로 | 성공 | 기능 |
 |---|---|---|
 | POST /api/v1/logs | 201 | 검증 후 커밋된 로그 반환 |
+| GET /api/v1/logs | 200 | 로그 목록 (아래 "로그 목록") |
 | GET /api/v1/logs/{log_id} | 200 | UUID 단건 조회 |
 | GET /api/v1/alerts | 200 | 이상탐지 알림 목록 (아래 "이상탐지 알림") |
 | GET /api/v1/alerts/{alert_id} | 200 | 알림 상세와 근거 로그 |
@@ -63,9 +64,20 @@ GET 응답 구조도 동일하다. 응답 metadata의 미지정 필드는 null�
 `denied`/`failure` 로그를 정상 수신하면 201이다. 기록된 행동의 결과와 수집 API 결과는 별개다.
 이 서비스는 접근 권한을 판정하지 않는다.
 
-행동 로그에 대한 인증·배치·목록 조회·수정·삭제 API는 제공하지 않는다. 503 직후 실제 커밋 여부가 불명확할 수 있으므로
+행동 로그에 대한 인증·배치·수정·삭제 API는 제공하지 않는다. 503 직후 실제 커밋 여부가 불명확할 수 있으므로
 생산자는 같은 순번을 유지해서 재전송하고 409를 별도 처리해야 한다.
 스키마의 실행 가능한 명세는 `/openapi.json`과 `/docs`를 사용한다.
+
+## 로그 목록
+
+관리자 콘솔의 행동 로그 화면(F-07)이 쓴다.
+
+| 요청 | 설명 |
+|---|---|
+| `GET /api/v1/logs?user_id=&agent_id=&session_id=&tool_name=&status=&from=&to=&limit=50&offset=0` | 모든 조건은 선택. `status`는 `success`·`failure`·`denied`. `from` 이상 `to` 미만이고 둘 다 시간대가 있는 ISO 8601. `limit` 1–200, `offset` 0 이상. `timestamp` 내림차순. 응답 `{"data": [...], "meta": {"total", "limit", "offset"}}`, 항목은 단건 조회와 같은 모양 |
+
+잘못된 `status`·식별자·`limit`, 시간대 없는 `from`·`to`는 422 `validation_error`다.
+이 API도 아직 인증이 없다(T-03). 127.0.0.1(배포 서버에서는 웹 서버의 아이디·비밀번호 뒤)에만 노출한다.
 
 ## 이상탐지 알림
 

@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 
 import { alertsApi, type AlertQuery } from '@/lib/alerts'
 import { api, errorMessage } from '@/lib/api'
+import { logsApi, type LogQuery } from '@/lib/logs'
 
 export const keys = {
   users: ['agent-users'] as const,
@@ -10,6 +11,7 @@ export const keys = {
   servers: ['servers'] as const,
   policies: ['policies'] as const,
   alerts: ['alerts'] as const,
+  logs: ['logs'] as const,
   // 부서 목록은 사용자에서 나오므로 사용자 키 아래에 두어 사용자 저장 시 함께 갱신
   departments: ['agent-users', 'departments'] as const,
 }
@@ -30,6 +32,14 @@ export const useAlert = (id: string | null) =>
     queryKey: [...keys.alerts, 'detail', id],
     queryFn: () => alertsApi.get(id!),
     enabled: id !== null,
+  })
+
+export const useLogs = (query: LogQuery) =>
+  useQuery({
+    queryKey: [...keys.logs, 'list', query],
+    queryFn: () => logsApi.list(query),
+    refetchInterval: ALERT_REFRESH_MS,
+    placeholderData: keepPreviousData,
   })
 
 export const useUsers = () => useQuery({ queryKey: keys.users, queryFn: api.users.list })

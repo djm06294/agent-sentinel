@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router'
 
 import { AppLayout } from '@/components/layout/AppLayout'
 import { AlertsPage } from '@/pages/alerts/AlertsPage'
+import { LogsPage } from '@/pages/behavior-logs/LogsPage'
 import { PlaceholderPage } from '@/pages/PlaceholderPage'
 import { PoliciesPage } from '@/pages/policies/PoliciesPage'
 import { AgentsPage, ServersPage, UsersPage } from '@/pages/ResourcePages'
@@ -26,16 +27,7 @@ export default function App() {
             />
           }
         />
-        <Route
-          path="logs"
-          element={
-            <PlaceholderPage
-              title="행동 로그"
-              description="에이전트가 MCP로 실행한 도구 호출 기록입니다."
-              plan="로그 조회 API(B-07)가 준비되면 기간·사용자·결과로 필터링해 볼 수 있습니다."
-            />
-          }
-        />
+        <Route path="logs" element={<LogsPage />} />
         <Route path="alerts" element={<AlertsPage />} />
         <Route path="*" element={<Navigate to="/policies" replace />} />
       </Route>
