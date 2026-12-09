@@ -6,12 +6,14 @@ from sqlalchemy.orm import Session
 from admin_api import errors
 from admin_api.config import get_settings
 from admin_api.db import get_db
+from admin_api.auth_routes import router as auth_router
 from admin_api.routes import router
 
 app = FastAPI(title='Agent Sentinel Admin API', version='0.1.0')
 app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origins,
                    allow_methods=['GET', 'POST', 'PATCH', 'DELETE'], allow_headers=['Content-Type', 'Authorization'])
 errors.register(app)
+app.include_router(auth_router)
 app.include_router(router)
 
 

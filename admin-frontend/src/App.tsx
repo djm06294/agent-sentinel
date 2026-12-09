@@ -5,17 +5,19 @@ import { AlertsPage } from '@/pages/alerts/AlertsPage'
 import { LogsPage } from '@/pages/behavior-logs/LogsPage'
 import { DashboardPage } from '@/pages/dashboard/DashboardPage'
 import { PoliciesPage } from '@/pages/policies/PoliciesPage'
-import { RegisterPage } from '@/pages/register/RegisterPage'
 import { AgentsPage, ServersPage, UsersPage } from '@/pages/ResourcePages'
+import { LandingPage } from '@/pages/start/LandingPage'
+import { UserHomePage } from '@/pages/start/UserHomePage'
 
 export default function App() {
   return (
     <Routes>
-      {/* 사용자가 스스로 등록하는 화면 (관리자 메뉴 밖) */}
-      <Route path="register" element={<RegisterPage />} />
-      {/* TODO(F-01): 관리자 로그인(B-01)이 생기면 로그인 화면과 인증 가드 추가 */}
+      {/* 첫 화면: 관리자/사용자 선택 → 관리자 로그인 또는 사용자 등록·로그인 */}
+      <Route index element={<LandingPage />} />
+      <Route path="me" element={<UserHomePage />} />
+      <Route path="register" element={<Navigate to="/" replace />} />
+      {/* 관리자 콘솔: AppLayout이 관리자 로그인을 확인하고, 안 되어 있으면 첫 화면으로 보낸다 */}
       <Route element={<AppLayout />}>
-        <Route index element={<Navigate to="/policies" replace />} />
         <Route path="policies" element={<PoliciesPage />} />
         <Route path="users" element={<UsersPage />} />
         <Route path="agents" element={<AgentsPage />} />
@@ -23,8 +25,8 @@ export default function App() {
         <Route path="dashboard" element={<DashboardPage />} />
         <Route path="logs" element={<LogsPage />} />
         <Route path="alerts" element={<AlertsPage />} />
-        <Route path="*" element={<Navigate to="/policies" replace />} />
       </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
 }

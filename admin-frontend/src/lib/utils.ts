@@ -5,6 +5,11 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+/** 서버 시각은 UTC다. 시간대 표시가 빠진 값(SQLite 등)도 현지 시각이 아니라 UTC로 읽는다 */
+function parseServerTime(iso: string) {
+  return new Date(/(Z|[+-]\d{2}:?\d{2})$/i.test(iso) || !iso.includes('T') ? iso : `${iso}Z`)
+}
+
 /** 서버 시각(UTC)을 한국 시간으로 표시 (00_공통_인터페이스 3절: 화면 표시만 KST) */
 export function formatKst(iso: string, seconds = false) {
   return new Intl.DateTimeFormat('ko-KR', {
@@ -16,7 +21,7 @@ export function formatKst(iso: string, seconds = false) {
     minute: '2-digit',
     second: seconds ? '2-digit' : undefined,
     hour12: false,
-  }).format(new Date(iso))
+  }).format(parseServerTime(iso))
 }
 
 /** 같은 날 안의 시각만 (예: 14:20, seconds면 14:20:05) */
@@ -27,5 +32,5 @@ export function formatKstTime(iso: string, seconds = false) {
     minute: '2-digit',
     second: seconds ? '2-digit' : undefined,
     hourCycle: 'h23',
-  }).format(new Date(iso))
+  }).format(parseServerTime(iso))
 }

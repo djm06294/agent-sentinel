@@ -115,6 +115,6 @@ Gateway는 `GATEWAY_REMOTE_URL`이 있으면 PC의 DBHub 대신 서버 게이트
 
 ## 10. 현재 확인되지 않은 것
 
-- Caddy 기본 인증이 `/api/...` 경로까지 덮는지 (설정 파일 확인 필요)
+- ~~Caddy 기본 인증이 `/api/...` 경로까지 덮는지~~: 기본 인증 대신 첫 화면 관리자 로그인 쿠키를 Caddy `forward_auth`로 `/api/*` 전체에서 확인한다 (로그인·사용자 자가 등록 API만 예외, deploy/Caddyfile)
 - ~~DBHub의 인증·접근 제어 기능 지원 여부~~: DBHub 1.5.0은 TOML의 `[[sources]]`·`[[tools]]`(`readonly`)로 연결 두 개를 두고 도구 이름을 연결별로 만든다 (PR B에서 실제로 확인). 게이트 호출은 `DBHUB_AUTH_TOKEN`으로 막는다
-- `policy/check`는 아직 관리자 웹 기본 인증 뒤에 있다. 관리자 로그인(T-03)이 생기기 전까지 정책 판정 API의 인증은 없다
+- `policy/check`는 관리자 로그인 쿠키 뒤에 있다 (Caddy). 게이트·Gateway 전용 인증은 아직 없다

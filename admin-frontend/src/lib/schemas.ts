@@ -22,6 +22,16 @@ export const userSchema = z.object({
 })
 export type UserForm = z.input<typeof userSchema>
 
+// 기존 사용자 로그인: 등록한 사용자 ID·이름·부서를 그대로 입력
+export const userLoginSchema = userSchema.pick({ id: true, name: true, department: true })
+export type UserLoginForm = z.input<typeof userLoginSchema>
+
+export const adminLoginSchema = z.object({
+  username: z.string().trim().min(1, '아이디를 입력하세요.'),
+  password: z.string().min(1, '비밀번호를 입력하세요.'),
+})
+export type AdminLoginForm = z.input<typeof adminLoginSchema>
+
 // 표시 이름을 비우면 고른 에이전트 종류 이름으로 저장
 export const agentSchema = z
   .object({

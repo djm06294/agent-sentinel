@@ -88,4 +88,11 @@ describe('알림 목록 요청', () => {
     expect(formatKstTime('2026-12-01T05:20:00Z')).toBe('14:20')
     expect(formatKstTime('2026-12-01T05:20:05Z', true)).toBe('14:20:05')
   })
+
+  it('시간대가 빠진 서버 시각도 UTC로 읽는다 (SQLite)', () => {
+    expect(formatKstTime('2026-12-01T05:20:00')).toBe('14:20')
+    expect(formatKstTime('2026-12-01T05:20:00.123456')).toBe('14:20')
+    expect(formatKstTime('2026-12-01T05:20:00+00:00')).toBe('14:20')
+    expect(formatKstTime('2026-12-01T14:20:00+09:00')).toBe('14:20')
+  })
 })

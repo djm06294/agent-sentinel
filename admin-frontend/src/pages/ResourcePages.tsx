@@ -1,5 +1,7 @@
-import { useQueryClient } from '@tanstack/react-query'
-import { ExternalLink } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Check, KeyRound } from 'lucide-react'
+import { useState } from 'react'
+import { toast } from 'sonner'
 
 import { Mono } from '@/components/common'
 import { ResourcePage } from '@/components/ResourcePage'
@@ -10,6 +12,7 @@ import {
   api,
   DB_TYPES,
   DEPARTMENTS,
+  errorMessage,
   labelOf,
   MCP_TYPES,
   type Agent,
@@ -19,9 +22,10 @@ import {
   type Server,
   type ServerInput,
 } from '@/lib/api'
-import { keys, useAgents, usePolicies, useServers, useUsers } from '@/lib/queries'
+import { keys, useAgents, usePolicies, useServers } from '@/lib/queries'
 import { agentSchema, serverSchema, userSchema, type AgentForm, type ServerForm, type UserForm } from '@/lib/schemas'
 import { formatKst } from '@/lib/utils'
+import { EnrollmentDialog } from '@/pages/users/EnrollmentDialog'
 
 const updatedColumn = {
   header: '수정',
@@ -29,90 +33,137 @@ const updatedColumn = {
   cell: (row: { updated_at: string }) => formatKst(row.updated_at),
 }
 
+// 승인 대기 사용자를 맨 위에
+const pendingFirst = (users: AgentUser[]) => [...users].sort((a, b) => Number(a.is_approved) - Number(b.is_approved))
+
 export function UsersPage() {
   const client = useQueryClient()
   const agents = useAgents().data ?? []
   const policies = usePolicies().data ?? []
+  const users = useQuery({ queryKey: keys.users, queryFn: api.users.list, select: pendingFirst })
+  const [approving, setApproving] = useState<string | null>(null)
+  const [enrolling, setEnrolling] = useState<AgentUser | null>(null)
   const agentName = (id: string) => agents.find((a) => a.id === id)?.name ?? id
   const policiesOf = (id: string) => policies.filter((p) => p.user_ids.includes(id))
+  const pendingCount = (users.data ?? []).filter((u) => !u.is_approved).length
+
+  const approve = async (u: AgentUser) => {
+    setApproving(u.id)
+    try {
+      await api.users.approve(u.id)
+      toast.success(`${u.name}(${u.id})을(를) 승인했습니다. 접근 정책에서 권한을 정하세요.`)
+      await client.invalidateQueries({ queryKey: keys.users })
+    } catch (error) {
+      toast.error(errorMessage(error))
+    } finally {
+      setApproving(null)
+    }
+  }
+
   return (
-    <ResourcePage<AgentUser, UserForm>
-      title="등록된 사용자"
-      description="사용자가 등록 페이지에서 스스로 등록한 목록입니다. 접근 권한은 접근 정책에서 부여하며, 비활성화하면 모든 요청이 차단됩니다."
-      noun="사용자"
-      query={useUsers()}
-      queryKey={keys.users}
-      actions={
-        <Button variant="outline" asChild>
-          <a href="/register" target="_blank" rel="noreferrer">
-            <ExternalLink /> 사용자 등록 페이지
-          </a>
-        </Button>
-      }
-      columns={[
-        { header: '사용자 ID', cell: (u) => <Mono>{u.id}</Mono> },
-        { header: '이름', cell: (u) => u.name, className: 'font-medium' },
-        { header: '부서', cell: (u) => u.department ?? '—' },
-        {
-          header: '사용 에이전트',
-          cell: (u) =>
-            u.agent_ids.length ? (
-              <span className="flex flex-wrap gap-1">
-                {u.agent_ids.map((id) => (
-                  <Badge key={id} variant="outline">
-                    {agentName(id)}
+    <>
+      <ResourcePage<AgentUser, UserForm>
+        title="등록된 사용자"
+        description={`사용자가 첫 화면에서 스스로 등록한 목록입니다. 확인 후 승인하고, 접근 정책에서 권한을 정하세요. 비활성화하면 모든 요청이 차단됩니다.${
+          pendingCount ? ` 승인 대기 ${pendingCount}명.` : ''
+        }`}
+        noun="사용자"
+        query={users}
+        queryKey={keys.users}
+        columns={[
+          {
+            header: '승인',
+            cell: (u) =>
+              u.is_approved ? (
+                <span className="text-muted-foreground text-xs">승인됨</span>
+              ) : (
+                <span className="flex items-center gap-2">
+                  <Badge variant="outline" className="border-amber-500/50 text-amber-600">
+                    승인 대기
                   </Badge>
-                ))}
+                  <Button size="sm" variant="outline" disabled={approving === u.id} onClick={() => approve(u)}>
+                    <Check /> 승인
+                  </Button>
+                </span>
+              ),
+          },
+          { header: '사용자 ID', cell: (u) => <Mono>{u.id}</Mono> },
+          { header: '이름', cell: (u) => u.name, className: 'font-medium' },
+          { header: '부서', cell: (u) => u.department ?? '—' },
+          {
+            header: '사용 에이전트',
+            cell: (u) =>
+              u.agent_ids.length ? (
+                <span className="flex flex-wrap gap-1">
+                  {u.agent_ids.map((id) => (
+                    <Badge key={id} variant="outline">
+                      {agentName(id)}
+                    </Badge>
+                  ))}
+                </span>
+              ) : (
+                <span className="text-muted-foreground text-xs">없음 (모두 차단)</span>
+              ),
+          },
+          {
+            header: '접속 토큰',
+            cell: (u) => (
+              <span className="flex items-center gap-2">
+                <span className="text-muted-foreground text-xs whitespace-nowrap">{u.has_token ? '발급됨' : '없음'}</span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!u.is_approved || !u.is_active}
+                  title={!u.is_approved ? '먼저 승인하세요' : !u.is_active ? '사용이 꺼진 사용자입니다' : undefined}
+                  onClick={() => setEnrolling(u)}
+                >
+                  <KeyRound /> 등록 문자열
+                </Button>
               </span>
-            ) : (
-              <span className="text-muted-foreground text-xs">없음 (모두 차단)</span>
             ),
-        },
-        {
-          header: '접속 토큰',
-          // TODO(T-03): 토큰 발급·폐기 API가 생기면 발급 버튼 + 1회 표시
-          cell: (u) => <span className="text-muted-foreground text-xs">{u.has_token ? '발급됨' : '발급 준비 중'}</span>,
-        },
-        { ...updatedColumn, header: '등록·수정' },
-      ]}
-      schema={userSchema}
-      defaults={{ id: '', name: '', department: '', agent_ids: [] }}
-      toForm={(u) => ({ id: u.id, name: u.name, department: u.department ?? '', agent_ids: u.agent_ids })}
-      fields={[
-        { name: 'name', label: '이름' },
-        { name: 'department', label: '부서', type: 'select', options: DEPARTMENTS.map((d) => ({ value: d, label: d })) },
-        {
-          name: 'agent_ids',
-          label: '사용 가능한 에이전트',
-          type: 'multiselect',
-          options: agents.map((a) => ({ value: a.id, label: a.name, inactive: !a.is_active })),
-          hint: '여기에 없는 에이전트로 요청하면 정책과 상관없이 차단됩니다.',
-        },
-      ]}
-      update={(id, v) => api.users.update(id, v as Partial<AgentUserInput>)}
-      remove={{
-        run: async (u) => {
-          await api.users.remove(u.id)
-          await client.invalidateQueries({ queryKey: keys.policies })
-        },
-        describe: (u) => {
-          const linked = policiesOf(u.id)
-          return (
-            <>
-              <p>
-                「{u.name}」(<span className="font-mono">{u.id}</span>) 사용자를 삭제합니다. 되돌릴 수 없으며, 발급된 토큰도
-                함께 사라집니다. 잠시 막으려면 삭제 대신 사용 스위치를 끄세요.
-              </p>
-              {linked.length > 0 && (
-                <p className="mt-2">
-                  이 사용자를 직접 고른 정책 {linked.length}개({linked.map((p) => p.name).join(', ')})에서도 빠집니다.
+          },
+          { ...updatedColumn, header: '등록·수정' },
+        ]}
+        schema={userSchema}
+        defaults={{ id: '', name: '', department: '', agent_ids: [] }}
+        toForm={(u) => ({ id: u.id, name: u.name, department: u.department ?? '', agent_ids: u.agent_ids })}
+        fields={[
+          { name: 'name', label: '이름' },
+          { name: 'department', label: '부서', type: 'select', options: DEPARTMENTS.map((d) => ({ value: d, label: d })) },
+          {
+            name: 'agent_ids',
+            label: '사용 가능한 에이전트',
+            type: 'multiselect',
+            options: agents.map((a) => ({ value: a.id, label: a.name, inactive: !a.is_active })),
+            hint: '여기에 없는 에이전트로 요청하면 정책과 상관없이 차단됩니다.',
+          },
+        ]}
+        update={(id, v) => api.users.update(id, v as Partial<AgentUserInput>)}
+        remove={{
+          run: async (u) => {
+            await api.users.remove(u.id)
+            await client.invalidateQueries({ queryKey: keys.policies })
+          },
+          describe: (u) => {
+            const linked = policiesOf(u.id)
+            return (
+              <>
+                <p>
+                  「{u.name}」(<span className="font-mono">{u.id}</span>) 사용자를 삭제합니다. 되돌릴 수 없으며, 발급된 토큰도
+                  함께 사라집니다. 잠시 막으려면 삭제 대신 사용 스위치를 끄세요.
                 </p>
-              )}
-            </>
-          )
-        },
-      }}
-    />
+                {linked.length > 0 && (
+                  <p className="mt-2">
+                    이 사용자를 직접 고른 정책 {linked.length}개({linked.map((p) => p.name).join(', ')})에서도 빠집니다.
+                  </p>
+                )}
+              </>
+            )
+          },
+        }}
+      />
+      <EnrollmentDialog user={enrolling} onOpenChange={(open) => !open && setEnrolling(null)} />
+    </>
   )
 }
 

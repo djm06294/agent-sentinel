@@ -2,14 +2,18 @@ import {
   BellRing,
   Bot,
   LayoutDashboard,
+  LogOut,
   ScrollText,
   Server,
   ShieldCheck,
   Users,
   type LucideIcon,
 } from 'lucide-react'
-import { NavLink, Outlet } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
+import { Navigate, NavLink, Outlet, useNavigate } from 'react-router'
 
+import { api } from '@/lib/api'
+import { useAdminSession } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
 interface NavItem {
@@ -40,6 +44,20 @@ const groups: { title: string; items: NavItem[] }[] = [
 ]
 
 export function AppLayout() {
+  const session = useAdminSession()
+  const navigate = useNavigate()
+  const client = useQueryClient()
+
+  // 관리자 로그인 확인 (데모 서버에서는 Caddy도 관리 API 앞에서 같은 쿠키를 확인한다)
+  if (session.isLoading) return <p className="text-muted-foreground p-8 text-sm">확인 중…</p>
+  if (!session.data) return <Navigate to="/" replace />
+
+  const logout = async () => {
+    await api.admin.logout().catch(() => undefined)
+    client.clear()
+    navigate('/')
+  }
+
   return (
     <div className="flex min-h-svh">
       <aside className="bg-sidebar text-sidebar-foreground flex w-60 shrink-0 flex-col">
@@ -74,7 +92,15 @@ export function AppLayout() {
             </div>
           ))}
         </nav>
-        <p className="border-sidebar-border border-t px-5 py-3 text-xs text-white/35">관리자 콘솔 v0.1</p>
+        <div className="border-sidebar-border flex items-center gap-2 border-t px-5 py-3 text-xs text-white/50">
+          <span className="flex-1 truncate">
+            {session.data.user}
+            {session.data.dev && ' (개발 모드)'}
+          </span>
+          <button type="button" onClick={logout} className="flex items-center gap-1 hover:text-white">
+            <LogOut className="size-3.5" /> 로그아웃
+          </button>
+        </div>
       </aside>
       <main className="min-w-0 flex-1">
         <Outlet />

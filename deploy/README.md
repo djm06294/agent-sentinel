@@ -1,21 +1,24 @@
 # 데모 서버 배포 (AWS Lightsail)
 
 관리자 콘솔·관리자 API·로그 API·이상탐지기를 서버 한 대에 Docker Compose로 올린다.
-외부에는 웹 서버(Caddy, 80/443)만 열리고, HTTPS는 자동 발급, 사용자 등록 화면(`/register`)을 뺀 모든 경로는 아이디·비밀번호로 막는다.
+외부에는 웹 서버(Caddy, 80/443)만 열리고 HTTPS는 자동 발급된다. 접속하면 첫 화면에서 **관리자/사용자**를 고른다.
 
 ```txt
 브라우저 ──HTTPS──▶ web (Caddy :443)
-                                       ├─ /register, /assets/*, POST /api/agent-users, GET /api/agents
-                                       │              → 비밀번호 없이 열림 (사용자 자가 등록)
-                                       └─ 그 외는 아이디·비밀번호 확인 후
-                                            ├─ /api/v1/*  → log-api :8000 → log-db
-                                            ├─ /api/*     → admin-api :8001 → control-db
-                                            └─ 그 외      → 관리자 콘솔 정적 파일
-                                     log-detector (주기 실행) → log-db
+                     ├─ /gate/*                     → access-gate (사용자 토큰으로 검사)
+                     ├─ /api/admin/login·logout, /api/self/*
+                     │                               → admin-api (로그인 없이 열림: 관리자 로그인, 사용자 등록·로그인)
+                     ├─ 그 외 /api/*  ── admin-api가 관리자 로그인 쿠키 확인 (forward_auth) 후
+                     │     ├─ /api/v1/*  → log-api :8000 → log-db
+                     │     └─ /api/*     → admin-api :8001 → control-db
+                     └─ 그 외          → 첫 화면·사용자 화면·관리자 콘솔 정적 파일 (공개, 데이터 없음)
+                   log-detector (주기 실행) → log-db
 ```
 
-> **앱 자체 로그인(T-03)이 아직 없다.** 웹 서버의 아이디·비밀번호가 유일한 보호 수단이므로 계정은 팀·멘토에게만 공유하고, 비밀번호는 길게 만든다.
-> **사용자 등록은 누구나 할 수 있다.** 사용자에게는 `https://<주소>/register`만 알려 주면 된다. 등록만으로는 정책이 없어 모든 접근이 차단되고, 같은 ID는 덮어쓸 수 없다. 모르는 사용자가 등록돼 있으면 관리자 콘솔 「등록된 사용자」에서 삭제한다.
+> **관리자 로그인**: 첫 화면에서 「관리자」를 고르고 `.env`의 `BASIC_AUTH_USER`와 그 비밀번호를 입력한다. admin-api가 확인하고 12시간짜리 로그인 쿠키를 준다. 관리 API·로그 API는 이 쿠키가 있어야 Caddy를 통과한다. 계정은 팀·멘토에게만 공유하고 비밀번호는 길게 만든다.
+> **사용자**: 사용자에게는 접속 주소만 알려 주면 된다. 첫 화면 「사용자 → 처음 등록」에서 사용자 ID·이름·부서·에이전트를 등록하고, 이후에는 같은 ID·이름·부서로 로그인해 본인 상태·토큰 상태·사용 방법을 본다. 등록한 사용자는 관리자가 「등록된 사용자」에서 **승인**하고 접근 정책을 정하기 전까지 모든 접근이 차단된다. 모르는 사용자는 삭제한다.
+> 사용자 로그인(ID·이름·부서)은 비밀번호가 아니므로 본인 정보와 토큰 **상태**만 보여 준다. 토큰 값이나 등록 문자열은 이 화면에서 나오지 않는다.
+> `ADMIN_SESSION_SECRET`(선택, 무작위 문자열)을 `.env`에 두면 admin-api를 재시작해도 로그인이 유지된다. 비우면 재시작할 때 다시 로그인한다.
 > MCP Gateway는 이 서버에 올리지 않는다. Gateway는 각자 PC에서 실행하며, 이 데모 서버의 정책 확인 API와는 연결하지 않는다 (Gateway는 인증 정보가 든 URL을 거부하고, Gateway↔API 인증은 T-03 범위).
 
 ## 1. 서버 만들기 (Lightsail 콘솔, 처음 한 번)
@@ -61,11 +64,14 @@ sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" .env
 # 접속 주소 (2단계에서 만든 주소로 바꾼다)
 echo "SITE_ADDRESS=3-35-12-34.sslip.io" >> .env
 
-# 웹 로그인 계정. 비밀번호는 해시로만 저장한다 (원래 비밀번호는 따로 안전하게 공유)
+# 관리자 로그인 계정 (첫 화면). 비밀번호는 해시로만 저장한다 (원래 비밀번호는 따로 안전하게 공유)
 echo "BASIC_AUTH_USER=sentinel" >> .env
-read -rsp "웹 비밀번호: " PW; echo
+read -rsp "관리자 비밀번호: " PW; echo
 echo "BASIC_AUTH_HASH='$(docker run --rm caddy:2.10.0-alpine caddy hash-password --plaintext "$PW")'" >> .env
 unset PW
+
+# 로그인 쿠키 서명 키 (선택)
+echo "ADMIN_SESSION_SECRET=$(openssl rand -hex 32)" >> .env
 ```
 
 `BASIC_AUTH_HASH`는 `$`가 들어 있으므로 **작은따옴표로 감싼 채로** 둔다 (위 명령이 그렇게 넣는다). `.env`는 Git에 올라가지 않는다.
@@ -77,9 +83,9 @@ docker compose -f compose.yaml -f deploy/compose.deploy.yaml up -d --build
 docker compose -f compose.yaml -f deploy/compose.deploy.yaml ps
 ```
 
-처음에는 이미지 빌드로 몇 분 걸린다. 모든 서비스가 `running`(DB·API는 `healthy`)이 되면 브라우저에서 `https://3-35-12-34.sslip.io` 로 접속해 아이디·비밀번호를 입력한다.
+처음에는 이미지 빌드로 몇 분 걸린다. 모든 서비스가 `running`(DB·API는 `healthy`)이 되면 브라우저에서 `https://3-35-12-34.sslip.io` 로 접속해 첫 화면에서 「관리자」를 고르고 아이디·비밀번호를 입력한다.
 
-처음 접속 전 데이터가 비어 있으므로 **에이전트 → 대상 서버**를 등록하고, 사용자가 `/register`에서 스스로 등록하면 **접근 정책**에서 권한을 부여한다.
+처음 접속 전 데이터가 비어 있으므로 **에이전트 → 대상 서버**를 등록한다. 사용자가 첫 화면에서 스스로 등록하면 「등록된 사용자」에서 **승인**하고 **접근 정책**에서 권한을 부여한다.
 
 ## 6. 업데이트 (main에 새 코드가 병합된 뒤)
 
@@ -101,7 +107,7 @@ docker compose -f compose.yaml -f deploy/compose.deploy.yaml ps
 
 DB 데이터는 Docker 볼륨(`log-data`, `control-data`)에 남는다. 스키마 변경은 `*-migrate` 서비스가 PR 설명에 적힌 대로 실행한다 (데이터가 바뀔 수 있으니 PR 설명을 확인한다).
 
-로그 쓰기는 접근 게이트 `https://<접속 주소>/gate/logs`(사용자 토큰)로만 받는다. 관리자 기본 인증으로 `POST /api/v1/logs`를 보내면 403이다 (조회 GET은 그대로).
+로그 쓰기는 접근 게이트 `https://<접속 주소>/gate/logs`(사용자 토큰)로만 받는다. 관리자로 로그인해도 `POST /api/v1/logs`는 403이다 (조회 GET은 그대로).
 
 ## 7. 자동 배포 (GitHub Actions, 처음 한 번)
 
@@ -143,7 +149,7 @@ echo "$(curl -s https://checkip.amazonaws.com) $(cut -d' ' -f1,2 /etc/ssh/ssh_ho
 |---|---|
 | 로그 보기 | `docker compose -f compose.yaml -f deploy/compose.deploy.yaml logs -f web admin-api` |
 | 멈추기 (데이터 유지) | `docker compose -f compose.yaml -f deploy/compose.deploy.yaml stop` |
-| 웹 비밀번호 변경 | `.env`에서 `BASIC_AUTH_HASH` 줄을 지우고 4단계 방식으로 다시 넣은 뒤 `docker compose -f compose.yaml -f deploy/compose.deploy.yaml up -d web` |
+| 관리자 비밀번호 변경 | `.env`에서 `BASIC_AUTH_HASH` 줄을 지우고 4단계 방식으로 다시 넣은 뒤 `docker compose -f compose.yaml -f deploy/compose.deploy.yaml up -d admin-api` |
 | 관리 DB 백업 | `docker compose exec control-db pg_dump -U sentinel_admin control_db > control_backup.sql` |
 
 - `docker compose down -v`는 **DB 데이터를 지운다.** 데모 데이터를 초기화할 때만 쓴다.

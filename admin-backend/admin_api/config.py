@@ -24,6 +24,17 @@ class Settings(BaseSettings):
     business_db_url: SecretStr | None = None
     # DDL(구조 변경) 판정을 켤지. 꺼져 있으면 DDL은 DDL_DISABLED로 차단한다 (DDL 전용 연결은 아직 없다).
     policy_allow_ddl: bool = False
+    # 관리자 콘솔 로그인 (첫 화면의 아이디·비밀번호). 비밀번호는 bcrypt 해시 (caddy hash-password 결과를 그대로 쓴다).
+    # 둘 다 비어 있으면 로컬 개발 모드: 로그인 없이 'local' 관리자로 본다. 데모 서버에서는 반드시 채운다.
+    console_user: str = ''
+    console_password_hash: SecretStr = SecretStr('')
+    # 로그인 쿠키 서명 키. 비우면 시작할 때마다 새로 만든다 (재시작하면 다시 로그인).
+    session_secret: SecretStr = SecretStr('')
+    session_hours: int = 12
+
+    @property
+    def console_login_enabled(self) -> bool:
+        return bool(self.console_user and self.console_password_hash.get_secret_value())
 
     @property
     def sqlalchemy_url(self) -> URL:

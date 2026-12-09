@@ -16,6 +16,9 @@ export const keys = {
   stats: ['stats'] as const,
   // 부서 목록은 사용자에서 나오므로 사용자 키 아래에 두어 사용자 저장 시 함께 갱신
   departments: ['agent-users', 'departments'] as const,
+  adminSession: ['admin-session'] as const,
+  self: ['self'] as const,
+  selfAgents: ['self', 'agents'] as const,
 }
 
 /** 탐지 주기(30초)마다 새 알림을 확인한다 */
@@ -56,6 +59,8 @@ export const useUsers = () => useQuery({ queryKey: keys.users, queryFn: api.user
 export const useAgents = () => useQuery({ queryKey: keys.agents, queryFn: api.agents.list })
 export const useServers = () => useQuery({ queryKey: keys.servers, queryFn: api.servers.list })
 export const useDepartments = () => useQuery({ queryKey: keys.departments, queryFn: api.departments })
+export const useAdminSession = () =>
+  useQuery({ queryKey: keys.adminSession, queryFn: api.admin.session, retry: false, staleTime: 60_000 })
 export const usePolicies = () => useQuery({ queryKey: keys.policies, queryFn: api.policies.list })
 
 /** 여러 대상 서버의 테이블 목록을 한꺼번에 (정책 화면의 스키마·테이블 선택) */

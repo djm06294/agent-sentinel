@@ -58,11 +58,12 @@ class AgentUserCreate(Input):
 
 
 class AgentUserUpdate(Patch):
-    non_nullable = frozenset({'name', 'agent_ids', 'is_active'})
+    non_nullable = frozenset({'name', 'agent_ids', 'is_active', 'is_approved'})
     name: Name | None = None
     department: Department | None = None
     agent_ids: list[Identifier] | None = None
     is_active: bool | None = None
+    is_approved: bool | None = None
 
 
 class AgentUserRead(Output):
@@ -71,6 +72,7 @@ class AgentUserRead(Output):
     department: str | None
     agent_ids: list[str]
     is_active: bool
+    is_approved: bool
     has_token: bool
     token_expires_at: datetime | None = None
 
@@ -265,8 +267,8 @@ class PolicyCheckRequest(BaseModel):
     sql: str | None = None
 
 
-DenyReason = Literal['NO_MATCHING_POLICY', 'UNKNOWN_USER', 'USER_INACTIVE', 'UNKNOWN_AGENT', 'AGENT_INACTIVE',
-                     'AGENT_NOT_ASSIGNED', 'UNKNOWN_SERVER', 'SERVER_INACTIVE', 'TABLE_NOT_ALLOWED',
+DenyReason = Literal['NO_MATCHING_POLICY', 'UNKNOWN_USER', 'USER_INACTIVE', 'USER_NOT_APPROVED',
+                     'UNKNOWN_AGENT', 'AGENT_INACTIVE', 'AGENT_NOT_ASSIGNED', 'UNKNOWN_SERVER', 'SERVER_INACTIVE', 'TABLE_NOT_ALLOWED',
                      'TABLE_NO_ACCESS', 'INSUFFICIENT_PERMISSION', 'ACTION_NOT_ALLOWED', 'DDL_DISABLED',
                      'SQL_UNPARSABLE', 'TABLE_NAME_UNSUPPORTED']
 
