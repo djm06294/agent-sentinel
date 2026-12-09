@@ -26,8 +26,8 @@ Gateway 구현(`sql-summary.ts`, `behavior-logger.ts`)은 따로 반영한다. �
 | `read` | SELECT, VALUES, SHOW, EXPLAIN(실행하지 않는 것), COPY TO STDOUT |
 | `insert` | INSERT, COPY FROM |
 | `update` | UPDATE |
-| `delete` | DELETE, TRUNCATE |
-| `ddl` | CREATE, ALTER, DROP, SELECT INTO |
+| `delete` | DELETE |
+| `ddl` | CREATE, ALTER, DROP, TRUNCATE, SELECT INTO |
 | `privilege` | GRANT, REVOKE, 역할 변경, SET ROLE, ALTER … OWNER TO |
 | `other` | 트랜잭션·설정, CALL, DO, VACUUM, 서버 파일·프로그램으로의 COPY TO 등 그 밖의 분석된 문장 |
 | `unknown` | 분석하지 못함 |

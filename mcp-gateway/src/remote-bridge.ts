@@ -12,10 +12,13 @@
 
 import { createInterface } from 'node:readline';
 
+import { AgentIdentity } from './agent-kind.js';
 import { readStoredToken, tokenFilePath } from './token-store.js';
 
 const url = process.env.GATEWAY_REMOTE_URL;
 const storePath = tokenFilePath();
+// 에이전트 종류는 initialize의 clientInfo로 알아낸다 (GATEWAY_AGENT_ID가 있으면 그 값). 게이트가 X-Agent-Id로 읽는다.
+const agent = new AgentIdentity(process.env.GATEWAY_AGENT_ID || undefined);
 if (!url) {
   process.stderr.write('[remote-bridge] GATEWAY_REMOTE_URL이 필요합니다\n');
   process.exit(1);
@@ -65,6 +68,7 @@ async function send(line: string): Promise<void> {
   };
   const token = currentToken();
   if (token) headers.authorization = `Bearer ${token}`;
+  headers['x-agent-id'] = agent.id;
   if (sessionId) headers['mcp-session-id'] = sessionId;
 
   let response: Response;
@@ -101,6 +105,8 @@ async function send(line: string): Promise<void> {
 
 createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', (line) => {
   if (!line.trim()) return;
+  // 이 줄(initialize 포함)을 보내기 전에 에이전트 종류를 정한다
+  agent.observe(line);
   queue = queue.then(() => send(line));
 });
 

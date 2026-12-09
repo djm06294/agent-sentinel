@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
 import { alertsApi, type AlertQuery } from '@/lib/alerts'
@@ -57,6 +57,17 @@ export const useAgents = () => useQuery({ queryKey: keys.agents, queryFn: api.ag
 export const useServers = () => useQuery({ queryKey: keys.servers, queryFn: api.servers.list })
 export const useDepartments = () => useQuery({ queryKey: keys.departments, queryFn: api.departments })
 export const usePolicies = () => useQuery({ queryKey: keys.policies, queryFn: api.policies.list })
+
+/** 여러 대상 서버의 테이블 목록을 한꺼번에 (정책 화면의 스키마·테이블 선택) */
+export const useServerObjectLists = (serverIds: string[]) =>
+  useQueries({
+    queries: serverIds.map((id) => ({
+      queryKey: [...keys.servers, id, 'objects'] as const,
+      queryFn: () => api.servers.objects(id),
+      retry: false,
+      staleTime: 60_000,
+    })),
+  })
 
 /** 저장 후 목록 갱신 + 결과 알림을 묶은 mutation */
 export function useSave<Args>(key: readonly string[], fn: (args: Args) => Promise<unknown>, success: string) {

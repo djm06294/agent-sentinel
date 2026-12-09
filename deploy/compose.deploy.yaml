@@ -93,6 +93,8 @@ services:
   admin-api:
     environment:
       ADMIN_GATE_PUBLIC_URL: https://${SITE_ADDRESS:?Set SITE_ADDRESS in .env}/gate
+      # 정책 화면의 테이블 목록을 읽는 업무 DB 읽기 전용 계정 (쓰기 권한 없음)
+      ADMIN_BUSINESS_DB_URL: postgresql+psycopg://sentinel_biz_ro:${BUSINESS_RO_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}@business-db:5432/${BUSINESS_POSTGRES_DB:-enterprise_db}
 volumes:
   caddy-data:
   caddy-config:

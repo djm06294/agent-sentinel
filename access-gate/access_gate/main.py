@@ -6,6 +6,9 @@
 - DBHUB_URL: 기본 http://dbhub:8080/mcp
 - GATE_DATABASE: 게이트가 보호하는 DB 이름 (기본 enterprise_db)
 - LOG_API_URL: 행동 로그를 넘길 로그 API 주소 (기본 http://log-api:8000/api/v1/logs)
+- GATE_DEFAULT_SCHEMA: 스키마 없이 쓴 테이블의 스키마 (기본 public)
+- GATE_MAX_BODY_BYTES: MCP 요청 본문 최대 크기 (기본 262144)
+- ADMIN_POLICY_ALLOW_DDL: true면 DDL 판정을 켠다 (기본 false. 정책 엔진 설정과 같다)
 """
 import os
 
@@ -23,6 +26,8 @@ def build_app():
         dbhub_token=os.environ['DBHUB_AUTH_TOKEN'],
         database=os.environ.get('GATE_DATABASE', 'enterprise_db'),
         log_api_url=os.environ.get('LOG_API_URL', 'http://log-api:8000/api/v1/logs'),
+        default_schema=os.environ.get('GATE_DEFAULT_SCHEMA', 'public'),
+        max_body_bytes=int(os.environ.get('GATE_MAX_BODY_BYTES', 256 * 1024)),
     )
 
 
