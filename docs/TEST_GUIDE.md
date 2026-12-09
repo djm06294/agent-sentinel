@@ -40,6 +40,7 @@ docker compose run --rm --no-deps -v "${PWD}:/service" log-api python tools/run_
 | tests/test_detector_unit.py | 탐지기 설정 검증, 평소 기록이 모자랄 때의 고정 기준 | 불필요 |
 | tests/test_alerts_api.py | 알림 API 입력 검증 + 목록·상세·판정 | 일부 PostgreSQL |
 | tests/test_logs_api.py | 로그 목록 API 입력 검증 + 필터·기간·페이지 | 일부 PostgreSQL |
+| tests/test_stats_api.py | 통계 API 입력 검증 + 날짜별 집계·상위 사용자·알림 수 | 일부 PostgreSQL |
 | tests/test_model.py | 학습 모델(Isolation Forest + 범위 밖 점수): 정상·첫 DELETE·시간대·대량 조회 판단, 고립 기준, 같은 입력 같은 결과, 우선순위, 설명, 구간 특징 | 불필요 |
 | tests/test_detector.py | 탐지 주기: 학습 모델 판단, 기록 부족 시 고정 기준, 학습 기간·제외 구간, 새 테이블, 늦은 로그 재측정·판정 유지, 잴 구간, 밀린 구간 순서, 동시 실행 | PostgreSQL |
 | tests/test_schema.py | 0002·0003 마이그레이션, 모델 일치, 제약 조건 | PostgreSQL |

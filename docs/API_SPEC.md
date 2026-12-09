@@ -7,6 +7,7 @@ Base URL: `http://localhost:8000`. JSON 본문, Content-Type `application/json`.
 | POST /api/v1/logs | 201 | 검증 후 커밋된 로그 반환 |
 | GET /api/v1/logs | 200 | 로그 목록 (아래 "로그 목록") |
 | GET /api/v1/logs/{log_id} | 200 | UUID 단건 조회 |
+| GET /api/v1/stats | 200 | 대시보드 통계 (아래 "대시보드 통계") |
 | GET /api/v1/alerts | 200 | 이상탐지 알림 목록 (아래 "이상탐지 알림") |
 | GET /api/v1/alerts/{alert_id} | 200 | 알림 상세와 근거 로그 |
 | PATCH /api/v1/alerts/{alert_id} | 200 | 관리자 판정 (open / normal / suspicious) |
@@ -78,6 +79,25 @@ GET 응답 구조도 동일하다. 응답 metadata의 미지정 필드는 null�
 
 잘못된 `status`·식별자·`limit`, 시간대 없는 `from`·`to`는 422 `validation_error`다.
 이 API도 아직 인증이 없다(T-03). 127.0.0.1(배포 서버에서는 웹 서버의 아이디·비밀번호 뒤)에만 노출한다.
+
+## 대시보드 통계
+
+관리자 콘솔의 대시보드 화면(F-02)이 쓴다. 날짜는 한국 시각(`Asia/Seoul`)으로 나눈다.
+
+| 요청 | 설명 |
+|---|---|
+| `GET /api/v1/stats?days=14` | `days` 1–90, 오늘을 포함한 최근 며칠. 응답 `{"data": {...}}` |
+
+| 필드 | 뜻 |
+|---|---|
+| `timezone`, `days` | 날짜를 나눈 시간대, 기간 |
+| `daily[]` | 날짜별 `success`·`failure`·`denied`·`total`. 오래된 날부터, 기록이 없는 날도 0으로 들어간다 |
+| `today` | `daily`의 마지막 항목(오늘)과 같다 |
+| `top_users[]`, `top_agents[]` | 기간 동안 호출이 많은 순 최대 5개. `id`, `total`, `failure`, `denied` |
+| `open_alerts` | 판정하지 않은(`open`) 알림 수. 기간과 상관없다 |
+| `alerts_today` | 오늘 만들어진 알림 수 |
+
+잘못된 `days`는 422 `validation_error`다. 이 API도 아직 인증이 없다(T-03).
 
 ## 이상탐지 알림
 
