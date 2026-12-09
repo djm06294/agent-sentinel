@@ -37,7 +37,7 @@ Gateway는 MCP 도구 목록에 두 도구를 덧붙인다. DBHub로 보내지 �
 - 성공 응답은 success. JSON-RPC 오류, isError, DBHub success=false는 failure와 고정 오류 코드.
 - 120초 동안 응답이 없으면 MCP_RESPONSE_TIMEOUT, 종료 때까지 응답이 없으면 MCP_SESSION_ENDED. 실제 DB 작업의 성패는 모르며, 뒤늦은 응답으로 이벤트를 고치지 않는다.
 - metadata: transport=stdio, resource_type=service, request_bytes(요청 크기), tables·table_count(SQL의 테이블 이름과 수), result_count·rows_affected(받은 행 수, 바뀐 행 수). 모르는 값은 키를 생략한다. SQL, 인수, 결과 행, 오류 메시지 원문은 보내지 않는다.
-- 정책 확인(GATEWAY_POLICY_API_URL 지정 시)에서 차단된 호출은 DBHub로 보내지 않고 status=denied, error_code=차단 사유로 남긴다. duration_ms는 정책 확인에 걸린 시간이다.
+- 접근 게이트가 차단한 호출은 DBHub로 보내지 않고 도구 오류(`isError`)로 돌아온다. Gateway는 그 사유 코드를 status=denied, error_code=사유로 남긴다. 권한 판정은 서버가 한다 (docs/BUSINESS_DB_ACCESS.md 5절).
 
 ## 전송·실패 처리
 
