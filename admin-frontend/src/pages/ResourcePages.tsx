@@ -22,7 +22,7 @@ import {
   type Server,
   type ServerInput,
 } from '@/lib/api'
-import { keys, useAgents, usePolicies, useServers } from '@/lib/queries'
+import { keys, useAgents, useBusinessDatabases, usePolicies, useServers } from '@/lib/queries'
 import { agentSchema, serverSchema, userSchema, type AgentForm, type ServerForm, type UserForm } from '@/lib/schemas'
 import { formatKst } from '@/lib/utils'
 import { EnrollmentDialog } from '@/pages/users/EnrollmentDialog'
@@ -211,6 +211,8 @@ export function ServersPage() {
   const client = useQueryClient()
   const policies = usePolicies().data ?? []
   const policiesOf = (id: string) => policies.filter((p) => p.server_ids.includes(id))
+  // 업무 DB 연결 설정에 있는 데이터베이스 이름만 고른다. 설정이 없으면 직접 입력한다
+  const dbNames = useBusinessDatabases().data ?? []
   return (
     <ResourcePage<Server, ServerForm>
       title="대상 서버"
@@ -227,19 +229,27 @@ export function ServersPage() {
         updatedColumn,
       ]}
       schema={serverSchema}
-      defaults={{ id: '', name: '', db_type: 'POSTGRESQL', mcp_type: 'DBHUB', database: '' }}
+      defaults={{ id: '', name: '', db_type: 'POSTGRESQL', mcp_type: 'DBHUB', database: dbNames[0] ?? '' }}
       toForm={(s) => ({ id: s.id, name: s.name, db_type: s.db_type, mcp_type: s.mcp_type, database: s.database })}
       fields={[
         { name: 'id', label: '서버 ID', placeholder: 'biz-pg', createOnly: true, hint: '등록 후에는 바꿀 수 없습니다.' },
         { name: 'name', label: '이름', placeholder: '업무 PostgreSQL' },
         { name: 'db_type', label: 'DB 종류', type: 'select', options: DB_TYPES.map((o) => ({ ...o })) },
         { name: 'mcp_type', label: '연결 MCP', type: 'select', options: MCP_TYPES.map((o) => ({ ...o })) },
-        {
-          name: 'database',
-          label: '데이터베이스 이름',
-          placeholder: 'mydb',
-          hint: 'Gateway가 정책 확인 때 보내는 database 이름과 같아야 합니다.',
-        },
+        dbNames.length > 0
+          ? {
+              name: 'database',
+              label: '데이터베이스 이름',
+              type: 'select',
+              options: dbNames.map((n) => ({ value: n, label: n })),
+              hint: 'Gateway가 정책 확인 때 보내는 database 이름입니다. 업무 DB 연결 설정에 있는 이름만 고를 수 있습니다.',
+            }
+          : {
+              name: 'database',
+              label: '데이터베이스 이름',
+              placeholder: 'mydb',
+              hint: 'Gateway가 정책 확인 때 보내는 database 이름과 같아야 합니다.',
+            },
       ]}
       create={(v) => api.servers.create(v as unknown as ServerInput)}
       update={(id, v) => api.servers.update(id, v as Partial<ServerInput>)}
