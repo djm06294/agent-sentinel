@@ -47,7 +47,8 @@ def make_client(engine, handler):
     return TestClient(app)
 
 
-BODY = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'execute_sql'}}
+BODY = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
+        'params': {'name': 'execute_sql', 'arguments': {'sql': 'SELECT 1'}}}
 
 
 def ok_upstream(request: httpx.Request) -> httpx.Response:
@@ -86,23 +87,24 @@ def test_inactive_user_is_forbidden(engine):
     assert r.status_code == 403 and r.json()['reason'] == 'USER_INACTIVE'
 
 
-def test_no_matching_policy_is_forbidden_and_not_forwarded(engine):
+def test_no_matching_policy_is_a_tool_error_and_not_forwarded(engine):
     token = tokens.generate_token()
     seed(engine, token=token, policy_on=False)
     calls = []
     client = make_client(engine, lambda r: calls.append(r) or ok_upstream(r))
-    r = client.post('/mcp', json=BODY, headers={'Authorization': f'Bearer {token}'})
-    assert r.status_code == 403 and r.json()['reason'] == 'NO_MATCHING_POLICY'
+    r = client.post('/mcp', json=BODY, headers={'Authorization': f'Bearer {token}', 'X-Agent-Id': 'claude_code'})
+    assert r.status_code == 200 and r.json()['result']['isError'] is True
+    assert r.json()['result']['_meta']['agent-sentinel/denial']['reason'] == 'NO_MATCHING_POLICY'
     assert calls == []
 
 
-def test_deny_policy_is_forbidden(engine):
+def test_deny_policy_is_a_tool_error_and_not_forwarded(engine):
     token = tokens.generate_token()
     seed(engine, token=token, policy_level='NO_ACCESS')
     calls = []
     client = make_client(engine, lambda r: calls.append(r) or ok_upstream(r))
-    r = client.post('/mcp', json=BODY, headers={'Authorization': f'Bearer {token}'})
-    assert r.status_code == 403 and calls == []
+    r = client.post('/mcp', json=BODY, headers={'Authorization': f'Bearer {token}', 'X-Agent-Id': 'claude_code'})
+    assert r.status_code == 200 and r.json()['result']['isError'] is True and calls == []
 
 
 def test_allowed_request_is_forwarded_with_gate_token(engine):
@@ -122,6 +124,7 @@ def test_allowed_request_is_forwarded_with_gate_token(engine):
                                                 'Mcp-Session-Id': 'abc', 'X-Agent-Id': 'claude_code'})
     assert r.status_code == 200
     assert r.json()['result'] == {}
+    assert b'"execute_sql_biz_ro"' in seen['body']  # 읽기 전용 연결로 보낸다
     assert seen['url'] == DBHUB_URL
     assert seen['auth'] == f'Bearer {DBHUB_TOKEN}'  # 사용자 토큰은 DBHub로 넘어가지 않는다
     assert seen['session'] == 'abc'

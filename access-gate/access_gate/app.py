@@ -2,8 +2,10 @@
 
 요청 순서 (docs/BUSINESS_DB_ACCESS.md 5절)
 1. Authorization 헤더의 사용자 토큰을 확인한다 (없거나 틀리거나 폐기되었거나 만료되었으면 401)
-2. 사용자·에이전트·대상 DB로 정책을 판단한다 (admin_api.policy_engine 재사용, 거부면 403)
-3. 통과한 요청만 DBHub /mcp로 전달한다. DBHub에는 게이트 전용 토큰을 붙인다.
+2. 본문을 JSON-RPC로 읽는다. tools/call의 execute_sql은 게이트가 SQL을 직접 분석해서 쿼리 종류와 테이블로 판정한다
+   (mcp_policy.py, admin_api.policy_engine). 사용자·에이전트·서버 확인에서 막히면 403, 그 밖의 차단은 도구 오류(isError)로 사유를 돌려준다.
+3. 허용된 호출만 연결에 맞는 DBHub 도구 이름(execute_sql_biz_ro / execute_sql_biz_rw)으로 바꿔서 전달한다.
+   DBHub에는 게이트 전용 토큰을 붙인다.
 
 401 응답의 reason
 - TOKEN_MISSING: Authorization: Bearer 헤더가 없다
@@ -24,7 +26,8 @@
 
 알려진 한계 (다음 단계에서 해결)
 - 응답은 전부 받아서 한 번에 돌려준다. MCP 스트리밍(SSE) 응답도 이 방식으로 전달되므로 큰 결과는 느릴 수 있다.
-- 에이전트 종류는 X-Agent-Id 헤더로 받는다. 사용자 토큰으로는 에이전트를 증명하지 않는다.
+- X-Agent-Id는 PC가 알려 주는 라벨이다. 사용자는 토큰으로 증명되지만 에이전트는 증명되지 않는다.
+- 함수·트리거 안에서 일어나는 쓰기는 분석으로 보이지 않는다. 그래서 읽기 요청은 읽기 전용 연결로 보낸다.
 - 등록 코드 시도 횟수 제한은 없다. 코드가 192비트 무작위 값이라 맞히기는 사실상 불가능하다.
 """
 import json
@@ -36,9 +39,12 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from access_gate.mcp_policy import (IDENTITY_REASONS, MessageError, agent_from_header, analyze_tool_call,
+                                    denial_meta, denial_response, parse_message, rewrite_request,
+                                    rewrite_tools_list, routed_name, rpc_error)
 from admin_api import policy_engine, tokens
 from admin_api.models import AgentUser, EnrollmentCode
-from admin_api.schemas import PolicyCheckRequest
+from admin_api.schemas import PolicyCheckRequest, PolicyCheckResponse
 
 MAX_LOG_BYTES = 16 * 1024  # 행동 로그 1건은 metadata 1KB 안이라 이 값이면 충분하다
 MAX_ENROLL_BYTES = 1024
@@ -64,10 +70,17 @@ def _iso(value: datetime | None) -> str | None:
 def create_app(session_factory, dbhub_url: str, dbhub_token: str, database: str,
                upstream: httpx.AsyncClient | None = None,
                log_api_url: str = 'http://log-api:8000/api/v1/logs',
-               log_upstream: httpx.AsyncClient | None = None) -> FastAPI:
+               log_upstream: httpx.AsyncClient | None = None,
+               default_schema: str = 'public',
+               max_body_bytes: int = 256 * 1024) -> FastAPI:
     app = FastAPI(title='Access Gate', docs_url=None, redoc_url=None, openapi_url=None)
     client = upstream or httpx.AsyncClient(timeout=60)
     log_client = log_upstream or httpx.AsyncClient(timeout=5)
+
+    def identity_forbidden(decision) -> JSONResponse:
+        """사용자·에이전트·서버 확인에서 막힌 요청은 HTTP 403이다 (도구 오류가 아니다)."""
+        return JSONResponse({'error': 'forbidden', 'reason': decision.reason, 'message': decision.message},
+                            status_code=403)
 
     def unauthorized(reason: str, user: AgentUser | None = None) -> JSONResponse:
         body: dict = {'error': 'unauthorized', 'reason': reason, 'message': TOKEN_MESSAGES[reason]}
@@ -100,33 +113,72 @@ def create_app(session_factory, dbhub_url: str, dbhub_token: str, database: str,
 
     @app.api_route('/mcp', methods=['GET', 'POST', 'DELETE'])
     async def mcp(request: Request):
+        body = await request.body()
+        if len(body) > max_body_bytes:
+            return JSONResponse({'error': 'payload_too_large'}, status_code=413)
+        session_id = request.headers.get('mcp-session-id')
+        agent_id = agent_from_header(request.headers.get('x-agent-id'))
+
         with session_factory() as db:
             # 1. 사용자 토큰 확인
             user, reason = check_token(db, request)
             if reason:
                 return unauthorized(reason, user)
 
-            # 2. 정책 판단 (사용자·에이전트·대상 DB)
-            agent_id = request.headers.get('x-agent-id', 'claude_code')
-            # 아직 SQL을 분석하지 않으므로 DB 요청은 읽기로 판정한다 (PR C 전까지 임시).
-            # 업무 DB 계정이 읽기 전용이라 이전 동작(허용 = 읽기만)과 같다. 기본값 identity를 쓰면 모두 허용되므로 쓰지 않는다.
-            decision = policy_engine.check(db, PolicyCheckRequest(
-                user_id=user.id, agent_id=agent_id, database=database,
-                session_id=request.headers.get('mcp-session-id'), action='read',
-            ))
-            if decision.decision != 'ALLOW':
-                return JSONResponse({'error': 'forbidden', 'reason': decision.reason},
-                                    status_code=403)
+            def decide(action: str, tables: list) -> PolicyCheckResponse:
+                return policy_engine.check(db, PolicyCheckRequest(
+                    user_id=user.id, agent_id=agent_id, database=database, session_id=session_id,
+                    action=action, tables=tables))
 
-        # 3. DBHub로 전달 (게이트 전용 토큰으로 바꿔 붙인다)
+            # 2. JSON-RPC 메시지로 읽는다 (배치와 깨진 JSON은 JSON-RPC 오류)
+            try:
+                message = parse_message(body)
+            except MessageError as error:
+                return JSONResponse(rpc_error(None, error.code, error.message))
+            method = message.get('method') if message else None
+            request_id = message.get('id') if message else None
+
+            # 3. tools/call: 쿼리 종류와 테이블로 판정한다
+            if method == 'tools/call':
+                params = message.get('params') if isinstance(message.get('params'), dict) else {}
+                name = params.get('name')
+                analyzed = analyze_tool_call(name, params.get('arguments'), default_schema)
+                if analyzed is None:
+                    # 알 수 없는 도구. 사용자·에이전트·서버 확인이 먼저다
+                    identity = decide('identity', [])
+                    if identity.decision != 'ALLOW':
+                        return identity_forbidden(identity)
+                    meta = {'reason': 'UNKNOWN_TOOL', 'action': 'tool_call'}
+                    return JSONResponse(denial_response(request_id, '[Agent Sentinel 차단] 허용되지 않은 도구입니다. '
+                                                        '사유 코드: UNKNOWN_TOOL', meta))
+                decision = decide(*analyzed)
+                if decision.decision == 'DENY':
+                    if decision.reason in IDENTITY_REASONS:
+                        return identity_forbidden(decision)
+                    text = f'[Agent Sentinel 차단] {decision.message}. 사유 코드: {decision.reason}'
+                    return JSONResponse(denial_response(request_id, text, denial_meta(decision, decision.reason)))
+                forward_body = rewrite_request(message, routed_name(name, decision.route))
+                rewrite_list = False
+            else:
+                # 4. 그 밖의 요청(initialize, tools/list, ping, 본문 없는 GET·DELETE 등)은 사용자·에이전트·서버만 확인한다
+                identity = decide('identity', [])
+                if identity.decision != 'ALLOW':
+                    return identity_forbidden(identity)
+                forward_body = body
+                rewrite_list = method == 'tools/list'
+
+        # 5. DBHub로 전달 (게이트 전용 토큰으로 바꿔 붙인다)
         headers = {k: v for k, v in request.headers.items() if k.lower() in FORWARD_REQUEST_HEADERS}
         headers['authorization'] = f'Bearer {dbhub_token}'
         upstream_response = await client.request(
-            request.method, dbhub_url, headers=headers, content=await request.body())
+            request.method, dbhub_url, headers=headers, content=forward_body)
+        content = upstream_response.content
+        if rewrite_list and upstream_response.status_code == 200:
+            event_stream = 'text/event-stream' in upstream_response.headers.get('content-type', '')
+            content = rewrite_tools_list(upstream_response.text, event_stream).encode('utf-8')
         response_headers = {k: v for k, v in upstream_response.headers.items()
                             if k.lower() in FORWARD_RESPONSE_HEADERS}
-        return Response(content=upstream_response.content, status_code=upstream_response.status_code,
-                        headers=response_headers)
+        return Response(content=content, status_code=upstream_response.status_code, headers=response_headers)
 
     @app.get('/token')
     def token_status(request: Request):
