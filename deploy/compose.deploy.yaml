@@ -74,7 +74,8 @@ services:
       context: .
       dockerfile: access-gate/Dockerfile
     environment:
-      CONTROL_DATABASE_URL: postgresql+psycopg://${CONTROL_POSTGRES_USER:-sentinel_admin}:${CONTROL_POSTGRES_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}@control-db:5432/${CONTROL_POSTGRES_DB:-control_db}
+      # 권한 DB는 게이트 전용 계정(sentinel_gate)으로 접속한다. 정책을 읽고 토큰·등록 코드 상태만 바꿀 수 있다 (PR F-1)
+      CONTROL_DATABASE_URL: postgresql+psycopg://sentinel_gate:${CONTROL_GATE_DB_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}@control-db:5432/${CONTROL_POSTGRES_DB:-control_db}
       DBHUB_URL: http://dbhub:8080/mcp
       DBHUB_AUTH_TOKEN: ${DBHUB_AUTH_TOKEN:?Set DBHUB_AUTH_TOKEN in .env}
       GATE_DATABASE: ${BUSINESS_POSTGRES_DB:-enterprise_db}
@@ -95,6 +96,31 @@ services:
       ADMIN_GATE_PUBLIC_URL: https://${SITE_ADDRESS:?Set SITE_ADDRESS in .env}/gate
       # 정책 화면의 테이블 목록을 읽는 업무 DB 읽기 전용 계정 (쓰기 권한 없음)
       ADMIN_BUSINESS_DB_URL: postgresql+psycopg://sentinel_biz_ro:${BUSINESS_RO_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}@business-db:5432/${BUSINESS_POSTGRES_DB:-enterprise_db}
+      # 관리자 API 런타임 계정 sentinel_admin_app (DML만). 구조 변경은 admin-migrate가 소유자로 한다 (PR F-2)
+      ADMIN_DB_USER: sentinel_admin_app
+      ADMIN_DB_PASSWORD: ${CONTROL_ADMIN_APP_DB_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}
+  # ── 서비스별 최소 권한 계정 (PR F). 소유자 계정(POSTGRES_USER·sentinel_admin·sentinel)은 마이그레이션과 역할 스크립트에만 쓴다.
+  # 역할 스크립트(control-db/migrate, log-db/migrate)는 deploy/update.sh가 마이그레이션 뒤에 멱등하게 실행한다.
+  control-db:
+    environment:
+      # 접근 게이트 계정 sentinel_gate의 비밀번호
+      CONTROL_GATE_DB_PASSWORD: ${CONTROL_GATE_DB_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}
+      # 관리자 API 런타임 계정 sentinel_admin_app의 비밀번호 (DML만)
+      CONTROL_ADMIN_APP_DB_PASSWORD: ${CONTROL_ADMIN_APP_DB_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}
+  log-db:
+    environment:
+      LOG_API_DB_PASSWORD: ${LOG_API_DB_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}
+      LOG_DETECTOR_DB_PASSWORD: ${LOG_DETECTOR_DB_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}
+  log-api:
+    environment:
+      # 행동 로그 저장·조회, 알림 판정 계정 (PR F-3)
+      POSTGRES_USER: sentinel_log_api
+      POSTGRES_PASSWORD: ${LOG_API_DB_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}
+  log-detector:
+    environment:
+      # 탐지기 계정: 행동 로그 읽기, 알림·점수 쓰기 (PR F-3)
+      POSTGRES_USER: sentinel_detector
+      POSTGRES_PASSWORD: ${LOG_DETECTOR_DB_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}
 volumes:
   caddy-data:
   caddy-config:

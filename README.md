@@ -24,7 +24,7 @@ Invoke-RestMethod http://localhost:8000/ready
 ```
 
 - Swagger: 로그 API http://localhost:8000/docs, 관리자 API http://localhost:8001/docs
-- 시작할 때 `alembic upgrade head`가 스키마를 만든다. 데이터는 named volume에 남고, `docker compose down -v`는 데이터를 지운다.
+- `log-migrate`·`admin-migrate` 서비스가 `alembic upgrade head`로 스키마를 만든다 (앱 시작 때는 하지 않는다). 데이터는 named volume에 남고, `docker compose down -v`는 데이터를 지운다.
 - `.env`의 비밀번호를 바꿔도 이미 만든 volume의 DB 계정 비밀번호는 바뀌지 않는다.
 
 로컬 Python 실행과 테스트는 [TEST_GUIDE](docs/TEST_GUIDE.md)를 따른다.

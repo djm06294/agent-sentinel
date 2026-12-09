@@ -91,7 +91,17 @@ docker compose -f compose.yaml -f deploy/compose.deploy.yaml ps
 
 `update.sh`는 main을 받아(`git merge --ff-only`) 다시 빌드·실행하고, 모든 서비스가 `running`(DB·API는 `healthy`)이 될 때까지 기다린다. 서버에서 파일을 직접 고쳐 main과 갈라졌으면 멈추므로, 코드는 항상 PR로 바꾼다.
 
-DB 데이터는 Docker 볼륨(`log-data`, `control-data`)에 남는다. 마이그레이션은 API가 시작할 때 자동으로 적용된다 (마이그레이션에 따라 데이터가 바뀔 수 있으니 PR 설명을 확인한다).
+순서는 정해져 있다 (PR F):
+
+1. DB 기동 → 2. 스키마 변경 (`admin-migrate`, `log-migrate`: 소유자 계정으로 alembic을 한 번 실행하고 끝난다) → 3. 서비스 계정 권한 (`control-db/migrate`, `log-db/migrate`, `business-db/migrate`: 멱등) → 4. 앱 기동 (각 서비스는 전용 계정으로 접속한다)
+
+`docker compose ... up`을 직접 실행하면 3단계가 빠져 앱이 계정을 찾지 못하므로, 배포는 `update.sh`로만 한다.
+
+서비스 계정 비밀번호(`.env`): `CONTROL_GATE_DB_PASSWORD`(게이트), `CONTROL_ADMIN_APP_DB_PASSWORD`(관리자 API), `LOG_API_DB_PASSWORD`(로그 API), `LOG_DETECTOR_DB_PASSWORD`(탐지기). 비우면 `POSTGRES_PASSWORD`를 쓴다. 서버에서는 값을 따로 정한다 (`.env.example` 참고).
+
+DB 데이터는 Docker 볼륨(`log-data`, `control-data`)에 남는다. 스키마 변경은 `*-migrate` 서비스가 PR 설명에 적힌 대로 실행한다 (데이터가 바뀔 수 있으니 PR 설명을 확인한다).
+
+로그 쓰기는 접근 게이트 `https://<접속 주소>/gate/logs`(사용자 토큰)로만 받는다. 관리자 기본 인증으로 `POST /api/v1/logs`를 보내면 403이다 (조회 GET은 그대로).
 
 ## 7. 자동 배포 (GitHub Actions, 처음 한 번)
 

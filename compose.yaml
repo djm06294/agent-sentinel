@@ -13,6 +13,20 @@ services:
       timeout: 3s
       retries: 20
     restart: unless-stopped
+  # 로그 DB 스키마 변경 (일회성). 소유자 계정으로 alembic을 실행하고 끝난다. 앱은 이 뒤에 뜬다 (PR F-2).
+  log-migrate:
+    build: .
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sentinel_logs}
+      POSTGRES_USER: ${POSTGRES_USER:-sentinel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      DB_HOST: log-db
+      DB_PORT: 5432
+    depends_on:
+      log-db:
+        condition: service_healthy
   log-api:
     build: .
     environment:
@@ -26,6 +40,8 @@ services:
     depends_on:
       log-db:
         condition: service_healthy
+      log-migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready', timeout=3)"]
       interval: 10s
@@ -59,6 +75,8 @@ services:
     depends_on:
       log-api:
         condition: service_healthy
+      log-migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
   # 관리자 백엔드(정책·사용자·에이전트·서버 관리)와 control_db. 로그 DB와 분리한다.
   control-db:
@@ -75,6 +93,20 @@ services:
       timeout: 3s
       retries: 20
     restart: unless-stopped
+  # 권한 DB 스키마 변경 (일회성). 소유자 계정으로 alembic을 실행하고 끝난다 (PR F-2).
+  admin-migrate:
+    build: ./admin-backend
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    environment:
+      ADMIN_DB_NAME: ${CONTROL_POSTGRES_DB:-control_db}
+      ADMIN_DB_USER: ${CONTROL_POSTGRES_USER:-sentinel_admin}
+      ADMIN_DB_PASSWORD: ${CONTROL_POSTGRES_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}
+      ADMIN_DB_HOST: control-db
+      ADMIN_DB_PORT: 5432
+    depends_on:
+      control-db:
+        condition: service_healthy
   admin-api:
     build: ./admin-backend
     environment:
@@ -88,6 +120,8 @@ services:
     depends_on:
       control-db:
         condition: service_healthy
+      admin-migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/ready', timeout=3)"]
       interval: 10s
