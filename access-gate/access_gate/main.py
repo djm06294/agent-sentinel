@@ -5,6 +5,7 @@
 - DBHUB_AUTH_TOKEN: DBHub 호출에 붙이는 게이트 전용 토큰
 - DBHUB_URL: 기본 http://dbhub:8080/mcp
 - GATE_DATABASE: 게이트가 보호하는 DB 이름 (기본 enterprise_db)
+- LOG_API_URL: 행동 로그를 넘길 로그 API 주소 (기본 http://log-api:8000/api/v1/logs)
 """
 import os
 
@@ -21,6 +22,7 @@ def build_app():
         dbhub_url=os.environ.get('DBHUB_URL', 'http://dbhub:8080/mcp'),
         dbhub_token=os.environ['DBHUB_AUTH_TOKEN'],
         database=os.environ.get('GATE_DATABASE', 'enterprise_db'),
+        log_api_url=os.environ.get('LOG_API_URL', 'http://log-api:8000/api/v1/logs'),
     )
 
 

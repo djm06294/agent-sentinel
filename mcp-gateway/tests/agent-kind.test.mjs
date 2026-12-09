@@ -36,6 +36,16 @@ test('initialize를 보면 종류를 정하고, 모르는 클라이언트는 unk
   assert.equal(seen[2][1], '(none)');
 });
 
+test('server/discover의 _meta clientInfo로도 에이전트 종류를 정한다', () => {
+  const discover = (clientInfo) => JSON.stringify({ jsonrpc: '2.0', id: 'server-discover-probe-1', method: 'server/discover',
+    params: { _meta: { 'io.modelcontextprotocol/clientInfo': clientInfo } } });
+  const agent = new AgentIdentity(undefined);
+  agent.observe(discover({ name: 'claude-code', version: '2.1.337' }));
+  assert.equal(agent.id, 'claude_code');
+  agent.observe(discover(undefined));
+  assert.equal(agent.id, UNKNOWN_AGENT);
+});
+
 test('GATEWAY_AGENT_ID로 고정하면 initialize를 무시한다', () => {
   const agent = new AgentIdentity('cursor', () => assert.fail('고정 값은 바뀌지 않아야 함'));
   agent.observe(init({ name: 'claude-code' }));

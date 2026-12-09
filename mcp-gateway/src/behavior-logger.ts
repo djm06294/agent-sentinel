@@ -44,6 +44,17 @@ export function countRows(statements: unknown, kinds?: SqlKind[]): Pick<EventMet
 export interface DeliveryOptions {
   url: string; dir: string; timeoutMs?: number; retryMs?: number;
   report?: (message: string) => void;
+  // 사용자 토큰 (Authorization: Bearer). 서버 접근 게이트로 보낼 때 지정한다. 원문은 기록하지 않는다.
+  token?: string;
+}
+
+// 토큰은 암호화된 연결에서만 보낸다. 같은 PC(loopback)의 개발용 로그 API만 예외다.
+function checkTokenTransport(url: URL, token: string | undefined): void {
+  if (token === undefined) return;
+  const loopback = url.hostname === '127.0.0.1' || url.hostname === 'localhost';
+  if (url.protocol !== 'https:' && !loopback) {
+    throw new Error('GATEWAY_LOG_TOKEN은 https 주소에서만 보냅니다 (loopback 개발 주소는 예외)');
+  }
 }
 
 // Disk-backed at-least-once delivery. Retries reuse the same session/sequence/UUID.
@@ -60,6 +71,7 @@ export class EventOutbox {
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
       throw new Error('GATEWAY_LOG_API_URL must be an HTTP(S) endpoint without credentials, query or fragment');
     }
+    checkTokenTransport(url, options.token);
     mkdirSync(options.dir, { recursive: true });
     this.timeout = options.timeoutMs ?? 2000;
     this.report = options.report ?? (() => {});
@@ -92,8 +104,10 @@ export class EventOutbox {
       let payload: string;
       try { payload = readFileSync(path, 'utf8'); } catch { continue; }
       try {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (this.options.token) headers.Authorization = `Bearer ${this.options.token}`;
         const response = await fetch(this.options.url, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload,
+          method: 'POST', headers, body: payload,
           signal: AbortSignal.timeout(Math.max(1, Math.min(this.timeout, this.deadline - Date.now()))),
         });
         const body = await response.json().catch(() => null) as any;

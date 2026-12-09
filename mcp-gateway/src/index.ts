@@ -62,6 +62,8 @@ const behaviorLogger = process.env.GATEWAY_LOG_ENABLED === 'false' ? undefined :
   new EventOutbox({
     url: process.env.GATEWAY_LOG_API_URL ?? 'http://127.0.0.1:8000/api/v1/logs',
     dir: process.env.GATEWAY_OUTBOX_DIR ?? join(logDir, 'behavior-outbox'),
+    // 서버 접근 게이트로 보낼 때는 사용자 토큰을 붙인다. 지정하지 않으면 토큰 없이 보낸다 (로컬 로그 API)
+    token: process.env.GATEWAY_LOG_TOKEN || process.env.GATEWAY_REMOTE_TOKEN || undefined,
     report: logInfo,
   }),
   logInfo,
