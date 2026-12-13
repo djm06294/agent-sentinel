@@ -1,11 +1,11 @@
 import { Badge } from '@/components/ui/badge'
-import { RULES, STATUS_LABEL, type AlertStatus, type RuleId } from '@/lib/alerts'
+import { STATUS_LABEL, alertName, type Alert, type AlertStatus } from '@/lib/alerts'
 import { cn } from '@/lib/utils'
 
-export function RuleBadge({ rule }: { rule: RuleId }) {
+export function RuleBadge({ alert }: { alert: Alert }) {
   return (
     <Badge variant="outline" className="font-normal">
-      {RULES[rule].name}
+      {alertName(alert)}
     </Badge>
   )
 }

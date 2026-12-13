@@ -100,7 +100,7 @@ export function AlertsPage() {
                       {formatKst(a.window_start)} – {formatKstTime(a.window_end)}
                     </TableCell>
                     <TableCell>
-                      <RuleBadge rule={a.rule_id} />
+                      <RuleBadge alert={a} />
                     </TableCell>
                     <TableCell>
                       {names.user}

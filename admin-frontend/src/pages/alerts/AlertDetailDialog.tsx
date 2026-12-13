@@ -39,7 +39,7 @@ export function AlertDetailDialog({
           <>
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
-                <RuleBadge rule={current.rule_id} />
+                <RuleBadge alert={current} />
                 {evidence(current)}
               </DialogTitle>
               <DialogDescription>{RULES[current.rule_id].description}</DialogDescription>
