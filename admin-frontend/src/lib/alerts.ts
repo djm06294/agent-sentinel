@@ -128,6 +128,33 @@ export const RULES: Record<RuleId, { name: string; description: string }> = {
   },
 }
 
+/**
+ * 가장 크게 벗어난 값(differences의 첫 번째) → 항목 이름. 여기에 없는 값이면 "평소와 다른 행동"으로 둔다.
+ * 키는 app/detector/features.py의 FEATURES label과 같아야 한다.
+ */
+const BEHAVIOR_NAMES = new Map<string, string>([
+  ['호출 수', '호출량 이상'],
+  ['실패 수', '실패 이상'],
+  ['시간대', '시간대 이상'],
+  ['추가(INSERT)', '데이터 변경 이상'],
+  ['수정(UPDATE)', '데이터 변경 이상'],
+  ['삭제(DELETE)', '데이터 변경 이상'],
+  ['바뀐 행(합계)', '데이터 변경 이상'],
+  ['바뀐 행(한 번 최대)', '데이터 변경 이상'],
+  ['구조 변경(DDL)', '구조·권한 변경 이상'],
+  ['권한 변경', '구조·권한 변경 이상'],
+  ['받은 행(합계)', '대량 조회 이상'],
+  ['받은 행(한 번 최대)', '대량 조회 이상'],
+  ['쓴 테이블 수', '테이블 접근 이상'],
+  ['처음 쓴 테이블 수', '테이블 접근 이상'],
+])
+
+/** 목록·상세의 항목 이름. 표시만 나누며 rule_id와 탐지 결과는 그대로다. */
+export function alertName(alert: Alert): string {
+  const top = alert.rule_id === 'BEHAVIOR_ANOMALY' ? alert.baseline.differences?.[0]?.aspect : undefined
+  return (top && BEHAVIOR_NAMES.get(top)) || RULES[alert.rule_id].name
+}
+
 export const SEVERITY_LABEL: Record<Severity, string> = { low: '낮음', medium: '보통', high: '높음' }
 
 export const STATUS_LABEL: Record<AlertStatus, string> = { open: '미판정', normal: '정상', suspicious: '이상' }

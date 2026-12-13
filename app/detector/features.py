@@ -13,7 +13,7 @@ OTHER_TABLE = 'other'  # Gateway가 규칙 밖 테이블 이름 대신 쓰는 �
 @dataclass(frozen=True)
 class Feature:
     name: str
-    label: str      # 관리자에게 보여 줄 이름
+    label: str      # 관리자에게 보여 줄 이름. 바꾸면 콘솔의 항목 분류(admin-frontend/src/lib/alerts.ts)도 고친다.
     kind: str       # count: 개수(로그 눈금), hour: 시각(원형)
     floor: float    # 거리를 잴 때의 최소 단위. 평소 늘 같던 값이 조금 달라졌을 때 과하게 보이지 않게 한다.
     unit: str = ''

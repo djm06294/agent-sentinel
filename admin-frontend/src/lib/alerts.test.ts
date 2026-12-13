@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { alertQueryString, evidence, type Alert } from '@/lib/alerts'
+import { alertName, alertQueryString, evidence, type Alert } from '@/lib/alerts'
 import { formatKstTime } from '@/lib/utils'
 
 const base: Alert = {
@@ -75,6 +75,42 @@ describe('평소와 다른 행동 알림', () => {
       baseline: { ...base.baseline, type: 'fixed', mean: undefined, std: undefined, title: '호출 수가 고정 기준 이상' },
     }
     expect(evidence(alert)).toBe('호출 수가 고정 기준 이상')
+  })
+})
+
+describe('항목 이름', () => {
+  const named = (...aspects: string[]) =>
+    alertName({
+      ...base,
+      rule_id: 'BEHAVIOR_ANOMALY',
+      baseline: { ...base.baseline, type: 'model', differences: aspects.map((aspect) => ({ aspect, usual: '', current: '' })) },
+    })
+
+  it.each([
+    ['호출 수', '호출량 이상'],
+    ['실패 수', '실패 이상'],
+    ['시간대', '시간대 이상'],
+    ['삭제(DELETE)', '데이터 변경 이상'],
+    ['바뀐 행(합계)', '데이터 변경 이상'],
+    ['권한 변경', '구조·권한 변경 이상'],
+    ['받은 행(한 번 최대)', '대량 조회 이상'],
+    ['처음 쓴 테이블 수', '테이블 접근 이상'],
+  ])('%s → %s', (aspect, name) => {
+    expect(named(aspect)).toBe(name)
+  })
+
+  it('가장 크게 벗어난 첫 번째 값으로 정한다', () => {
+    expect(named('시간대', '호출 수')).toBe('시간대 이상')
+  })
+
+  it('분류에 없는 값이거나 다른 점이 없으면 평소와 다른 행동이다', () => {
+    expect(named('응답 시간(중앙값)', '호출 수')).toBe('평소와 다른 행동')
+    expect(named()).toBe('평소와 다른 행동')
+    expect(alertName({ ...base, rule_id: 'BEHAVIOR_ANOMALY' })).toBe('평소와 다른 행동')
+  })
+
+  it('합치기 전 알림은 예전 이름을 쓴다', () => {
+    expect(alertName(base)).toBe('호출 급증')
   })
 })
 
