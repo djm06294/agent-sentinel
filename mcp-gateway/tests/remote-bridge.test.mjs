@@ -5,6 +5,9 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { writeStoredToken } from '../dist/token-store.js';
 
 const BRIDGE = join(dirname(fileURLToPath(import.meta.url)), '../dist/remote-bridge.js');
 const TOKEN = 'sat_test_token';
@@ -42,11 +45,14 @@ function startGate(received) {
   return server;
 }
 
-async function runBridge(url, token, lines) {
-  const child = spawn(process.execPath, [BRIDGE], {
-    env: { ...process.env, GATEWAY_REMOTE_URL: url, GATEWAY_REMOTE_TOKEN: token },
-    stdio: ['pipe', 'pipe', 'pipe'],
-  });
+// 이 PC에 등록된 실제 토큰 파일을 읽지 않도록, 따로 정하지 않으면 없는 파일을 가리킨다
+async function runBridge(url, token, lines, extraEnv = {}) {
+  const env = { ...process.env, GATEWAY_TOKEN_FILE: join(mkdtempSync(join(tmpdir(), 'gw-bridge-')), 'none.json'), ...extraEnv };
+  delete env.GATEWAY_REMOTE_URL;
+  delete env.GATEWAY_REMOTE_TOKEN;
+  if (url) env.GATEWAY_REMOTE_URL = url;
+  if (token) env.GATEWAY_REMOTE_TOKEN = token;
+  const child = spawn(process.execPath, [BRIDGE], { env, stdio: ['pipe', 'pipe', 'pipe'] });
   let out = '';
   child.stdout.on('data', (c) => (out += c));
   for (const line of lines) child.stdin.write(line + '\n');
@@ -98,33 +104,75 @@ test('게이트가 거부하면 요청 id로 JSON-RPC 오류를 돌려준다', a
   }
 });
 
-test('토큰이 틀리면 401 오류를 돌려준다 (토큰 원문은 응답에 없다)', async () => {
+test('토큰이 틀려도 연결은 유지하고, DB 호출에는 401 사유를 돌려준다 (토큰 원문은 응답에 없다)', async () => {
   const received = [];
   const server = startGate(received);
   await once(server, 'listening');
   const url = `http://127.0.0.1:${server.address().port}/mcp`;
   try {
     const { lines } = await runBridge(url, 'sat_wrong', [
-      JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'initialize', params: {} }),
+      JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'initialize', params: { protocolVersion: '2025-11-25' } }),
+      JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/list' }),
+      JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'execute_sql', arguments: { sql: 'SELECT 1' } } }),
     ]);
-    assert.equal(lines[0].id, 3);
-    assert.match(lines[0].error.message, /access gate 401/);
+    assert.deepEqual(lines.map((l) => l.id), [3, 4, 5]);
+    // 등록 도구를 쓸 수 있도록 initialize·tools/list에는 중계기가 답한다
+    assert.equal(lines[0].result.protocolVersion, '2025-11-25');
+    assert.match(lines[0].result.instructions, /access gate 401/);
+    assert.deepEqual(lines[1].result, { tools: [] });
+    assert.match(lines[2].error.message, /access gate 401/);
     assert.ok(!JSON.stringify(lines).includes('sat_wrong'));
   } finally {
     server.close();
   }
 });
 
-test('설정이 없으면 시작하지 않는다', async () => {
-  const child = spawn(process.execPath, [BRIDGE], {
-    env: { PATH: process.env.PATH },
-    stdio: ['pipe', 'pipe', 'pipe'],
-  });
-  let err = '';
-  child.stderr.on('data', (c) => (err += c));
-  const [code] = await once(child, 'close');
-  assert.equal(code, 1);
-  assert.match(err, /GATEWAY_REMOTE_URL/);
+test('게이트 주소도 등록 정보도 없으면 등록 전 상태로 답한다', async () => {
+  const { code, lines } = await runBridge(undefined, undefined, [
+    JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
+    JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+    JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
+    JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'execute_sql', arguments: { sql: 'SELECT 1' } } }),
+  ]);
+  assert.equal(code, 0);
+  assert.deepEqual(lines.map((l) => l.id), [1, 2, 3]);
+  assert.equal(lines[0].result.protocolVersion, '2025-06-18');
+  assert.deepEqual(lines[0].result.capabilities, { tools: { listChanged: true } });
+  assert.deepEqual(lines[1].result, { tools: [] });
+  assert.match(lines[2].error.message, /not enrolled/);
+});
+
+test('GATEWAY_REMOTE_URL이 없으면 등록할 때 저장한 게이트 주소와 토큰을 쓴다', async () => {
+  const received = [];
+  const server = startGate(received);
+  await once(server, 'listening');
+  const tokenFile = join(mkdtempSync(join(tmpdir(), 'gw-bridge-')), 'token.json');
+  writeStoredToken({ gate: `http://127.0.0.1:${server.address().port}`, token: TOKEN, user_id: 'u1',
+    expires_at: '2099-01-01T00:00:00Z' }, tokenFile);
+  try {
+    const { lines } = await runBridge(undefined, undefined, [
+      JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
+    ], { GATEWAY_TOKEN_FILE: tokenFile });
+    assert.deepEqual(lines[0].result, { ok: true });
+    assert.equal(received[0].auth, `Bearer ${TOKEN}`);
+  } finally {
+    server.close();
+  }
+});
+
+test('게이트에 닿지 않으면 연결은 유지하고 DB 호출에는 사유를 돌려준다', async () => {
+  const server = createServer();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const url = `http://127.0.0.1:${server.address().port}/mcp`;
+  server.close();
+  await once(server, 'close');
+  const { lines } = await runBridge(url, TOKEN, [
+    JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
+    JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'execute_sql' } }),
+  ]);
+  assert.match(lines[0].result.instructions, /unreachable/);
+  assert.match(lines[1].error.message, /access gate unreachable/);
 });
 
 const initialize = (clientName) => JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize',

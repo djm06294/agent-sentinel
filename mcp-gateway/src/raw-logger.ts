@@ -1,13 +1,12 @@
 // 수집 가능한 로그를 가공 없이 출처별 파일로 저장한다 (분석용, 00번 스키마 변환 전 단계)
 //
 // <logDir>/<세션 시작 시각>/
-// 파일명 앞 번호는 데이터 흐름 순서 (Gateway 자신 → 요청 → 응답 → DBHub → PostgreSQL)
-//   1_session.json           세션 정보 (session_id, 실행 인자, 시작·생존 확인·종료 시각)
-//   2_client-requests.jsonl  Claude Code -> DBHub : 실행한 명령 (server/discover, tools/call ...)
-//   3_dbhub-responses.jsonl  DBHub -> Claude Code : DBHub가 돌려준 결과·오류
-//   4_dbhub-stderr.log       DBHub 프로세스 자체 출력 (시작 배너, 연결 오류 등)
-//   5_postgres.log           PostgreSQL 서버 로그 (docker logs, GATEWAY_PG_CONTAINER 지정 시)
-import { spawn, type ChildProcess } from 'node:child_process';
+// 파일명 앞 번호는 데이터 흐름 순서 (Gateway 자신 → 요청 → 응답 → 중계기)
+// 파일 이름은 PC에서 DBHub를 띄우던 때의 것을 그대로 쓴다 (지금 응답은 게이트를 거쳐 서버의 DBHub가 준다)
+//   1_session.json           세션 정보 (session_id, 시작·생존 확인·종료 시각)
+//   2_client-requests.jsonl  Claude Code -> 게이트 : 실행한 명령 (server/discover, tools/call ...)
+//   3_dbhub-responses.jsonl  게이트 -> Claude Code : 돌려받은 결과·오류
+//   4_dbhub-stderr.log       중계기 자체 출력 (게이트 응답 코드, 연결 실패 등)
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,11 +18,6 @@ export type EndReason = 'client_closed' | 'signal' | 'dbhub_exit' | 'dbhub_spawn
 
 const DEFAULT_HEARTBEAT_MS = 30_000;
 
-// DSN에 들어 있는 비밀번호는 기록하지 않는다
-function redactArgs(args: string[]): string[] {
-  return args.map((arg) => arg.replace(/(:\/\/[^:/@]+:)[^@]*@/, '$1****@'));
-}
-
 export class RawLogger {
   // Wrapper 실행(= MCP 연결) 1회마다 새로 발급. 정규화 이벤트 로그(T-03)도 이 값을 그대로 쓴다
   readonly sessionId = randomUUID();
@@ -31,9 +25,8 @@ export class RawLogger {
   private readonly startedAt = new Date();
   private readonly sessionInfo: Record<string, unknown>;
   private readonly heartbeat: NodeJS.Timeout;
-  private pgFollower?: ChildProcess;
 
-  constructor(baseDir: string, dbhubArgs: string[], heartbeatMs = DEFAULT_HEARTBEAT_MS) {
+  constructor(baseDir: string, heartbeatMs = DEFAULT_HEARTBEAT_MS) {
     this.dir = join(baseDir, this.startedAt.toISOString().replace(/[:.]/g, '-'));
     mkdirSync(this.dir, { recursive: true });
     this.sessionInfo = {
@@ -43,8 +36,6 @@ export class RawLogger {
       last_seen_at: this.startedAt.toISOString(),
       heartbeat_ms: heartbeatMs,
       wrapper_pid: process.pid,
-      dbhub_args: redactArgs(dbhubArgs),
-      pg_container: process.env.GATEWAY_PG_CONTAINER ?? null,
     };
     this.writeSessionInfo();
     // unref: heartbeat 타이머 때문에 프로세스 종료가 늦어지지 않도록 한다
@@ -69,22 +60,9 @@ export class RawLogger {
     this.append('4_dbhub-stderr.log', chunk);
   }
 
-  // 세션 시작 시각 이후의 PostgreSQL 컨테이너 로그를 실시간으로 따라가며 저장
-  followPostgres(container: string): void {
-    const follower = spawn('docker', ['logs', '--follow', '--timestamps', '--since', this.startedAt.toISOString(), container], {
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    // postgres 이미지는 서버 로그를 stderr로 출력한다
-    follower.stdout?.on('data', (chunk: Buffer) => this.append('5_postgres.log', chunk));
-    follower.stderr?.on('data', (chunk: Buffer) => this.append('5_postgres.log', chunk));
-    follower.on('error', (err) => this.append('5_postgres.log', `[mcp-gateway] docker logs 실행 실패: ${err.message}\n`));
-    this.pgFollower = follower;
-  }
-
   // 종료가 감지된 경우에만 호출된다. 여기서만 ended_at을 기록한다
   close(exitCode: number | null, endReason: EndReason): void {
     clearInterval(this.heartbeat);
-    this.pgFollower?.kill();
     const now = new Date().toISOString();
     this.sessionInfo.last_seen_at = now;
     this.sessionInfo.ended_at = now;

@@ -63,4 +63,4 @@ npm.cmd --prefix mcp-gateway test
 ```
 
 두 번째 명령은 Compose의 로그 API·DB가 떠 있고 mcp-gateway를 빌드(`npm ci`, `npm run build`)한 상태에서 실행한다.
-실제 Gateway로 정상·실패 호출 2건을 저장하고 API 응답과 DB 값을 대조한다. 업무 DB는 DBHub 내장 SQLite 데모를 쓴다.
+실제 Gateway로 정상·실패 호출 2건을 저장하고 API 응답과 DB 값을 대조한다. 업무 DB 호출에는 스크립트 안의 가짜 접근 게이트가 답한다.

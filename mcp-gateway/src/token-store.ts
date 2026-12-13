@@ -77,6 +77,13 @@ export function logTarget(env: NodeJS.ProcessEnv, path: string = tokenFilePath(e
   return { url, token };
 }
 
+// 요청을 중계할 접근 게이트 주소. GATEWAY_REMOTE_URL이 우선이고, 없으면 등록할 때 저장한 게이트 주소를 쓴다.
+export function remoteUrl(env: NodeJS.ProcessEnv, path: string = tokenFilePath(env)): string | undefined {
+  if (env.GATEWAY_REMOTE_URL) return env.GATEWAY_REMOTE_URL;
+  const stored = readStoredToken(path);
+  return stored ? `${stored.gate}/mcp` : undefined;
+}
+
 // 토큰을 확인할 게이트 주소. 로그 주소가 게이트 것이면 거기서 /logs를 떼고, 아니면 등록된 주소를 쓴다.
 export function gateBase(env: NodeJS.ProcessEnv, path: string = tokenFilePath(env)): string | undefined {
   const url = logTarget(env, path).url;
