@@ -1,9 +1,11 @@
 """Actual Gateway -> HTTP log API -> PostgreSQL verification.
 
-Requires built mcp-gateway and running Docker Compose API/DB. Uses DBHub's demo
-SQLite as the *business* database; PostgreSQL is the actual log destination.
+Requires built mcp-gateway and running Docker Compose API/DB. A small fake access
+gate in this process answers the *business* database calls (the Gateway has no
+local DBHub mode); PostgreSQL is the actual log destination.
 Adds two synthetic logs to the development DB and preserves them.
 """
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -19,18 +21,54 @@ from datetime import datetime
 ROOT = Path(__file__).resolve().parents[1]
 
 
+class FakeGate(BaseHTTPRequestHandler):
+    """Answers MCP like the access gate: a missing table is a tool error, anything else succeeds."""
+
+    def do_POST(self):
+        message = json.loads(self.rfile.read(int(self.headers.get('content-length') or 0)))
+        if 'id' not in message:
+            self.send_response(202)
+            self.end_headers()
+            return
+        method = message.get('method')
+        if method == 'initialize':
+            result = dict(protocolVersion='2024-11-05', capabilities=dict(tools={}),
+                          serverInfo=dict(name='fake-gate', version='1'))
+        elif method == 'tools/list':
+            result = dict(tools=[dict(name='execute_sql', inputSchema=dict(type='object'))])
+        else:
+            sql = message['params']['arguments']['sql']
+            failed = 'missing_pipeline_table_' in sql
+            text = json.dumps(dict(success=not failed))
+            result = dict(content=[dict(type='text', text=text)], isError=failed)
+        body = json.dumps(dict(jsonrpc='2.0', id=message['id'], result=result)).encode()
+        self.send_response(200)
+        self.send_header('content-type', 'application/json')
+        self.send_header('content-length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
 def main():
     with urlopen('http://127.0.0.1:8000/ready', timeout=5) as response:
         assert response.status == 200
+    gate = ThreadingHTTPServer(('127.0.0.1', 0), FakeGate)
+    threading.Thread(target=gate.serve_forever, daemon=True).start()
     run_dir = ROOT / 'logs' / 'pipeline-verification' / uuid4().hex
     outbox = run_dir / 'outbox'
     env = os.environ.copy()
     env.update(GATEWAY_LOG_ENABLED='true', GATEWAY_USER_ID='verification-user',
                GATEWAY_AGENT_ID='verification-agent', GATEWAY_LOG_DIR=str(run_dir),
                GATEWAY_OUTBOX_DIR=str(outbox),
-               GATEWAY_LOG_API_URL='http://127.0.0.1:8000/api/v1/logs')
-    env.pop('GATEWAY_PG_CONTAINER', None)
-    process = subprocess.Popen([shutil.which('node') or 'node', 'dist/index.js', '--transport', 'stdio', '--demo'],
+               GATEWAY_LOG_API_URL='http://127.0.0.1:8000/api/v1/logs',
+               GATEWAY_REMOTE_URL=f'http://127.0.0.1:{gate.server_address[1]}/mcp',
+               GATEWAY_TOKEN_FILE=str(run_dir / 'no-token.json'))
+    for key in ['GATEWAY_REMOTE_TOKEN', 'GATEWAY_LOG_TOKEN']:
+        env.pop(key, None)
+    process = subprocess.Popen([shutil.which('node') or 'node', 'dist/index.js'],
                                cwd=ROOT / 'mcp-gateway', env=env, stdin=subprocess.PIPE,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8')
     messages = queue.Queue()
@@ -106,7 +144,7 @@ def main():
         # from disk in a new gateway process. PostgreSQL's unique key must keep two rows.
         replay = {key: value for key, value in rows[0].items() if key not in ['log_id', 'received_at']}
         (outbox / (replay['request_id'] + '.pending.json')).write_text(json.dumps(replay), encoding='utf-8')
-        restarted = subprocess.run([shutil.which('node') or 'node', 'dist/index.js', '--transport', 'stdio', '--demo'],
+        restarted = subprocess.run([shutil.which('node') or 'node', 'dist/index.js'],
                                    cwd=ROOT / 'mcp-gateway', env=env, input='', text=True,
                                    encoding='utf-8', capture_output=True, timeout=30)
         assert restarted.returncode == 0, 'Replay process failed'
@@ -119,10 +157,11 @@ def main():
         assert len([line for line in repeated.stdout.splitlines() if line.strip()]) == 2
         summary = dict(result='PASS', session_id=session_id, stored_logs=[row['log_id'] for row in rows],
                        statuses=[row['status'] for row in rows], raw_sql_stored=False,
-                       restart_replay='409, no duplicate row', business_db='DBHub demo SQLite', log_db='PostgreSQL')
+                       restart_replay='409, no duplicate row', business_db='fake access gate', log_db='PostgreSQL')
         (run_dir / 'verification.json').write_text(json.dumps(summary, indent=2), encoding='utf-8')
         print(json.dumps(summary, indent=2))
     finally:
+        gate.shutdown()
         if process.poll() is None:
             if os.name == 'nt':
                 subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'], capture_output=True)

@@ -98,20 +98,19 @@ Claude Code                            Caddy (HTTPS, 기본 인증 없음 → �
 - ~~토큰 만료 주기~~: 발급할 때 기간을 정한다 (기본 90일, 최대 365일). 관리자는 만료 시각을 바꿀 수 있다 (4-1절)
 - 요청 횟수 제한의 기준 값
 
-## 9-1. PC 설정 (Gateway 원격 모드)
+## 9-1. PC 설정 (Gateway)
 
-Gateway는 `GATEWAY_REMOTE_URL`이 있으면 PC의 DBHub 대신 서버 게이트로 요청을 중계합니다 ([mcp-gateway/src/remote-bridge.ts](../mcp-gateway/src/remote-bridge.ts)). 설정 예:
+Gateway는 언제나 서버 게이트로 요청을 중계합니다 ([mcp-gateway/src/remote-bridge.ts](../mcp-gateway/src/remote-bridge.ts)). PC에서 DBHub를 띄우던 로컬 모드(`--dsn`, `--demo`)는 없앴고, PC에는 DB 접속 정보가 없습니다. 등록 방법은 [mcp-gateway/README.md](../mcp-gateway/README.md)에 있습니다.
 
 | 환경변수 | 값 |
 |---|---|
-| `GATEWAY_REMOTE_URL` | `https://<서버 주소>/gate/mcp` |
-| `GATEWAY_REMOTE_TOKEN` | (선택) 환경 변수로 토큰을 줄 때만. 보통은 4-1절의 등록으로 토큰 파일에 저장된다 |
-| `GATEWAY_USER_ID` | 콘솔에 등록한 사용자 ID (토큰과 같은 사람) |
-| `GATEWAY_DATABASE` | `enterprise_db` |
+| `GATEWAY_TOKEN_FILE` | (선택) 토큰 파일 위치. 기본 `~/.agent-sentinel/token.json`. 4-1절의 등록으로 토큰과 게이트 주소가 여기에 저장된다 |
+| `GATEWAY_REMOTE_URL` | (선택) `https://<서버 주소>/gate/mcp`. 없으면 토큰 파일의 게이트 주소를 쓴다 |
+| `GATEWAY_REMOTE_TOKEN` | (선택) 환경 변수로 토큰을 줄 때만 |
 
-원격 모드에서는 DBHub 인자(`--dsn` 등)를 쓰지 않습니다. PC에는 DB 접속 정보가 없어도 됩니다. 로컬 SQLite DBHub를 쓰려면 `GATEWAY_REMOTE_URL`을 지정하지 않으면 됩니다.
+행동 로그의 사용자는 게이트가 토큰으로 정하므로 `GATEWAY_USER_ID`는 없어도 됩니다.
 
-중계기는 요청을 한 번에 하나씩 보내고, 첫 응답의 세션 ID를 이후 요청에 붙입니다. 게이트가 거부하면(401·403) 해당 요청 id로 JSON-RPC 오류를 돌려주고, 오류 메시지에 게이트의 `reason`(예: `TOKEN_EXPIRED`)을 포함합니다. 그래서 에이전트가 거절 사유를 볼 수 있습니다.
+중계기는 요청을 한 번에 하나씩 보내고, 첫 응답의 세션 ID를 이후 요청에 붙입니다. 게이트가 거부하거나(401·403) 게이트에 닿지 않으면 연결은 유지합니다. `initialize`와 `tools/list`에는 중계기가 직접 답해 등록·상태 도구(`sentinel_enroll`, `sentinel_token_status`)를 쓸 수 있게 하고, `initialize`의 안내문과 그 밖의 요청 오류 메시지에 게이트의 `reason`(예: `TOKEN_EXPIRED`)을 넣습니다. 그래서 에이전트가 거절 사유를 볼 수 있습니다. 등록에 성공하면 Gateway가 `notifications/tools/list_changed`를 보내 DB 도구가 바로 나타납니다.
 
 ## 10. 현재 확인되지 않은 것
 
